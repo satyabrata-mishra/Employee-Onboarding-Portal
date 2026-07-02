@@ -15,6 +15,14 @@ service OnboardingService @(path: '/onboarding-service') {
   ]
   entity OnboardingProcesses as projection on onboarding.OnboardingProcess;
 
+  @restrict: [
+    {
+      grant : ['READ'],
+      to    : ['HRRole', 'ManagerRole', 'ITRole', 'CandidateRole']
+    }
+  ]
+  entity Employees as projection on onboarding.Employee;
+
 
   @restrict: [
     {

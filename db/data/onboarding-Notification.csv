@@ -1,0 +1,3 @@
+ID,title,message,recipientId,recipientRole,status,priority,type,relatedEntity,relatedEntityId
+n0000000-0000-0000-0000-000000000001,Welcome to the Onboarding Portal!,Please complete your profile details and submit documents.,candidate,CandidateRole,Unread,High,Onboarding,OnboardingProcess,p0000000-0000-0000-0000-000000000001
+n0000000-0000-0000-0000-000000000002,Approval Pending: Alice Smith,Please review and approve the onboarding steps for Alice.,manager,ManagerRole,Unread,Medium,Approval,Approval,ap000000-0000-0000-0000-000000000001

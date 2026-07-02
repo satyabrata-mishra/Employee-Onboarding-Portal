@@ -33,6 +33,14 @@ service DocumentService @(path: '/document-service') {
   ]
   entity Documents as projection on onboarding.Document;
 
+  @restrict: [
+    {
+      grant : ['READ'],
+      to    : ['CandidateRole', 'HRRole']
+    }
+  ]
+  entity Employees as projection on onboarding.Employee;
+
 
   /*
    * Candidate's own documents.

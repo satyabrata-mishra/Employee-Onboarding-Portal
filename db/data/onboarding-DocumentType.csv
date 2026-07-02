@@ -1,0 +1,5 @@
+code,name,description,active,sortOrder
+RESUME,Resume / CV,Candidate professional profile,true,1
+ID_PROOF,Government ID,National ID or Passport,true,2
+OFFER_LETTER,Signed Offer Letter,Counter-signed contract,true,3
+EDUCATION_CERTIFICATE,Degree Certificate,Highest educational qualification,true,4

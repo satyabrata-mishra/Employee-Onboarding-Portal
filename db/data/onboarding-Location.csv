@@ -1,0 +1,4 @@
+code,name,city,state,country,active,sortOrder
+HYD,Hyderabad Office,Hyderabad,Telangana,India,true,1
+BLR,Bengaluru Office,Bengaluru,Karnataka,India,true,2
+REMOTE,Work From Home,Remote,Remote,Global,true,3

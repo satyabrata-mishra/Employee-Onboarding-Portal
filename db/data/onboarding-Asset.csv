@@ -1,0 +1,4 @@
+ID,assetId,assetType_code,model,serialNumber,status,purchaseDate,remarks
+a0000000-0000-0000-0000-000000000001,AST-LP01,LAPTOP,MacBook Pro 16,C02DFG45Q05D,Available,2025-06-01,In pristine condition.
+a0000000-0000-0000-0000-000000000002,AST-LP02,LAPTOP,ThinkPad T14,PF2X9B7A,Reserved,2025-07-01,Reserved for Alice Smith.
+a0000000-0000-0000-0000-000000000003,AST-MN01,MONITOR,Dell UltraSharp 27,CN08F7GD2,Available,2025-05-15,Includes HDMI and USB-C cables.

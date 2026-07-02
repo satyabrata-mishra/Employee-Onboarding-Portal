@@ -47,6 +47,22 @@ service EmployeeService @(path: '/employee-service') {
   ]
   entity Departments as projection on onboarding.Department;
 
+  @restrict: [
+    {
+      grant : ['READ'],
+      to    : ['HRRole', 'ManagerRole', 'ITRole']
+    }
+  ]
+  entity Designations as projection on onboarding.Designation;
+
+  @restrict: [
+    {
+      grant : ['READ'],
+      to    : ['HRRole', 'ManagerRole', 'ITRole']
+    }
+  ]
+  entity Locations as projection on onboarding.Location;
+
 
   /*
    * Current logged-in user information.

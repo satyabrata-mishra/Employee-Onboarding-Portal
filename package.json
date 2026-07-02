@@ -10,10 +10,16 @@
   "cds": {
     "requires": {
       "db": {
-        "kind": "hana"
+        "kind": "sqlite",
+        "credentials": { "url": ":memory:" }
+      },
+      "[production]": {
+        "db": {
+          "kind": "hana"
+        }
       },
       "auth": {
-        "kind": "dummy"
+        "impl": "./srv/custom-auth.js"
       }
     }
   },

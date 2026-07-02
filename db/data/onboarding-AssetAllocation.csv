@@ -1,0 +1,2 @@
+ID,allocationDate,status,employee_ID,asset_ID,allocatedBy,receiptConfirmed,comments
+aa000000-0000-0000-0000-000000000001,2026-07-02,Reserved,e0000000-0000-0000-0000-000000000004,a0000000-0000-0000-0000-000000000002,it,false,Pending candidate pickup and confirmation.

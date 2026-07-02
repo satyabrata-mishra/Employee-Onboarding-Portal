@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Employee Onboarding & Asset Portal</title>
+  
+  <!-- Premium Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
+  <!-- Main Layout -->
+  <div class="app-container">
+    
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <i data-lucide="shield-check" class="logo-icon"></i>
+          <span>OnboardPortal</span>
+        </div>
+      </div>
+      
+      <nav class="sidebar-nav">
+        <!-- Navigation links will be dynamically filtered based on active role -->
+        <ul id="nav-list">
+          <!-- Dynamic nav items -->
+        </ul>
+      </nav>
+      
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <div class="avatar" id="user-avatar">?</div>
+          <div class="user-details">
+            <span class="user-name" id="user-display-name">Guest</span>
+            <span class="user-role-badge" id="user-display-role">No Role</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-layout">
+      
+      <!-- Topbar Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="page-title">Dashboard</h1>
+        </div>
+        
+        <div class="topbar-right">
+          <!-- Notification Bell -->
+          <div class="notification-wrapper">
+            <button class="icon-btn" id="notif-btn" title="Notifications">
+              <i data-lucide="bell"></i>
+              <span class="notif-badge" id="notif-count" style="display: none;">0</span>
+            </button>
+            <div class="notif-dropdown" id="notif-dropdown">
+              <div class="notif-header">
+                <h3>Notifications</h3>
+                <button class="text-btn" id="mark-all-read-btn">Mark all read</button>
+              </div>
+              <div class="notif-list" id="notif-list">
+                <!-- Dynamic notifications -->
+                <div class="notif-empty">No notifications</div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Theme Toggle -->
+          <button class="icon-btn" id="theme-toggle-btn" title="Toggle Theme">
+            <i data-lucide="sun" class="sun-icon"></i>
+            <i data-lucide="moon" class="moon-icon"></i>
+          </button>
+          
+          <!-- Mock User Switcher -->
+          <div class="switcher-container">
+            <label for="mock-user-select">Active Role:</label>
+            <select id="mock-user-select" class="premium-select">
+              <option value="candidate" selected>Candidate (Alice Smith)</option>
+              <option value="hr">HR Administrator (Jane)</option>
+              <option value="manager">Engineering Manager (John)</option>
+              <option value="it">IT Support (Bob)</option>
+            </select>
+          </div>
+        </div>
+      </header>
+
+      <!-- Content View Container -->
+      <section class="content-viewport" id="content-viewport">
+        <!-- Views will be injected here dynamically -->
+      </section>
+      
+    </main>
+  </div>
+
+  <!-- Global Loading Overlay -->
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="spinner"></div>
+    <span>Loading portal data...</span>
+  </div>
+
+  <!-- Toast Notification System -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- Component Scripts -->
+  <script src="components/candidate-dashboard.js"></script>
+  <script src="components/hr-dashboard.js"></script>
+  <script src="components/manager-dashboard.js"></script>
+  <script src="components/it-dashboard.js"></script>
+  <script src="components/ai-assistant.js"></script>
+
+  <!-- Application scripts -->
+  <script src="app.js"></script>
+</body>
+</html>

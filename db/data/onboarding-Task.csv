@@ -1,0 +1,4 @@
+ID,title,description,status,dueDate,assignedTo_ID,taskType,onboarding_ID
+t0000000-0000-0000-0000-000000000001,Submit Candidate Details,Complete personal details and address.,Pending,2026-07-15,e0000000-0000-0000-0000-000000000004,Profile,p0000000-0000-0000-0000-000000000001
+t0000000-0000-0000-0000-000000000002,Upload Academic Certificates,Upload degree certificates.,Pending,2026-07-20,e0000000-0000-0000-0000-000000000004,Document,p0000000-0000-0000-0000-000000000001
+t0000000-0000-0000-0000-000000000003,Reserve Onboarding Hardware,Select and assign developer laptop.,Pending,2026-07-25,e0000000-0000-0000-0000-000000000003,Asset,p0000000-0000-0000-0000-000000000001

@@ -1,0 +1,4 @@
+code,name,description,active,sortOrder
+LAPTOP,Laptop Computer,Company developer laptop,true,1
+MONITOR,External Monitor,27 inch monitor,true,2
+ACCESS_CARD,Access Badge,Office access card,true,3

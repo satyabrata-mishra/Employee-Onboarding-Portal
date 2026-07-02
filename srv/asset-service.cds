@@ -50,6 +50,14 @@ service AssetService @(path: '/asset-service') {
   ]
   entity AssetAllocations as projection on onboarding.AssetAllocation;
 
+  @restrict: [
+    {
+      grant : ['READ'],
+      to    : ['ITRole', 'HRRole', 'CandidateRole']
+    }
+  ]
+  entity Employees as projection on onboarding.Employee;
+
 
   /*
    * Returns assets with status = Available.

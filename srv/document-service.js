@@ -275,14 +275,10 @@ module.exports = cds.service.impl(async function () {
 
   this.on('READ', 'Documents', async req => {
     const tx = cds.tx(req);
+    const query = req.query.from(Document);
 
     if (req.data && req.data.ID) {
-      const document = await tx.run(
-        SELECT.one
-          .from(Document)
-          .where({ ID: req.data.ID })
-      );
-
+      const document = await tx.run(query);
       if (!document) {
         return null;
       }
@@ -292,25 +288,16 @@ module.exports = cds.service.impl(async function () {
     }
 
     if (hasRole(req, 'HRRole')) {
-      return tx.run(
-        SELECT
-          .from(Document)
-          .orderBy('uploadDate desc')
-      );
+      return tx.run(query);
     }
 
     const employee = await getEmployeeForCurrentUser(req);
-
     if (!employee) {
       return [];
     }
 
-    return tx.run(
-      SELECT
-        .from(Document)
-        .where({ employee_ID: employee.ID })
-        .orderBy('uploadDate desc')
-    );
+    query.where({ employee_ID: employee.ID });
+    return tx.run(query);
   });
 
   /*

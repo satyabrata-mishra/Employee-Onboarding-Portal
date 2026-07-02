@@ -205,64 +205,36 @@ module.exports = cds.service.impl(async function () {
 
   this.on('READ', 'OnboardingProcesses', async req => {
     const tx = cds.tx(req);
+    const query = req.query.from(OnboardingProcess);
 
     if (req.data && req.data.ID) {
-      return tx.run(
-        SELECT.one
-          .from(OnboardingProcess)
-          .where({ ID: req.data.ID })
-      );
+      return tx.run(query);
     }
 
     if (hasRole(req, 'HRRole') || hasRole(req, 'ITRole')) {
-      return tx.run(
-        SELECT
-          .from(OnboardingProcess)
-          .orderBy('createdAt desc')
-      );
+      return tx.run(query);
     }
 
     if (hasRole(req, 'ManagerRole')) {
       const manager = await getEmployeeForCurrentUser(req);
-
-      if (!manager) {
-        return [];
-      }
+      if (!manager) return [];
 
       const teamMembers = await tx.run(
-        SELECT
-          .from(Employee)
-          .columns('ID')
-          .where({ manager_ID: manager.ID })
+        SELECT.from(Employee).columns('ID').where({ manager_ID: manager.ID })
       );
-
       const teamIds = teamMembers.map(member => member.ID);
+      if (teamIds.length === 0) return [];
 
-      if (teamIds.length === 0) {
-        return [];
-      }
-
-      return tx.run(
-        SELECT
-          .from(OnboardingProcess)
-          .where({ employee_ID: { in: teamIds } })
-          .orderBy('createdAt desc')
-      );
+      query.where({ employee_ID: { in: teamIds } });
+      return tx.run(query);
     }
 
     if (hasRole(req, 'CandidateRole')) {
       const employee = await getEmployeeForCurrentUser(req);
+      if (!employee) return [];
 
-      if (!employee) {
-        return [];
-      }
-
-      return tx.run(
-        SELECT
-          .from(OnboardingProcess)
-          .where({ employee_ID: employee.ID })
-          .orderBy('createdAt desc')
-      );
+      query.where({ employee_ID: employee.ID });
+      return tx.run(query);
     }
 
     return [];
@@ -270,35 +242,21 @@ module.exports = cds.service.impl(async function () {
 
   this.on('READ', 'Tasks', async req => {
     const tx = cds.tx(req);
+    const query = req.query.from(Task);
 
     if (req.data && req.data.ID) {
-      return tx.run(
-        SELECT.one
-          .from(Task)
-          .where({ ID: req.data.ID })
-      );
+      return tx.run(query);
     }
 
     if (hasRole(req, 'HRRole')) {
-      return tx.run(
-        SELECT
-          .from(Task)
-          .orderBy('dueDate asc')
-      );
+      return tx.run(query);
     }
 
     const employee = await getEmployeeForCurrentUser(req);
+    if (!employee) return [];
 
-    if (!employee) {
-      return [];
-    }
-
-    return tx.run(
-      SELECT
-        .from(Task)
-        .where({ assignedTo_ID: employee.ID })
-        .orderBy('dueDate asc')
-    );
+    query.where({ assignedTo_ID: employee.ID });
+    return tx.run(query);
   });
 
   /*

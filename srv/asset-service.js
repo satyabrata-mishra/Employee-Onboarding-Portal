@@ -315,32 +315,16 @@ module.exports = cds.service.impl(async function () {
 
   this.on('READ', 'Assets', async req => {
     const tx = cds.tx(req);
-
-    if (req.data && req.data.ID) {
-      return tx.run(
-        SELECT.one
-          .from(Asset)
-          .where({ ID: req.data.ID })
-      );
-    }
-
-    return tx.run(
-      SELECT
-        .from(Asset)
-        .orderBy('assetId asc')
-    );
+    const query = req.query.from(Asset);
+    return tx.run(query);
   });
 
   this.on('READ', 'AssetAllocations', async req => {
     const tx = cds.tx(req);
+    const query = req.query.from(AssetAllocation);
 
     if (req.data && req.data.ID) {
-      const allocation = await tx.run(
-        SELECT.one
-          .from(AssetAllocation)
-          .where({ ID: req.data.ID })
-      );
-
+      const allocation = await tx.run(query);
       if (!allocation) {
         return null;
       }
@@ -350,25 +334,16 @@ module.exports = cds.service.impl(async function () {
     }
 
     if (hasRole(req, 'HRRole') || hasRole(req, 'ITRole')) {
-      return tx.run(
-        SELECT
-          .from(AssetAllocation)
-          .orderBy('allocationDate desc')
-      );
+      return tx.run(query);
     }
 
     const employee = await getEmployeeForCurrentUser(req);
-
     if (!employee) {
       return [];
     }
 
-    return tx.run(
-      SELECT
-        .from(AssetAllocation)
-        .where({ employee_ID: employee.ID })
-        .orderBy('allocationDate desc')
-    );
+    query.where({ employee_ID: employee.ID });
+    return tx.run(query);
   });
 
   /*
@@ -798,8 +773,8 @@ module.exports = cds.service.impl(async function () {
 
     await ensureCurrentCandidateOwnsAllocation(req, allocation);
 
-    if (allocation.status !== 'Allocated') {
-      return req.reject(400, 'Only allocated assets can be confirmed.');
+    if (allocation.status !== 'Allocated' && allocation.status !== 'Reserved') {
+      return req.reject(400, 'Only allocated or reserved assets can be confirmed.');
     }
 
     if (allocation.receiptConfirmed) {
@@ -815,10 +790,19 @@ module.exports = cds.service.impl(async function () {
         .set({
           receiptConfirmed: true,
           receiptConfirmedAt: now(),
+          status: 'Allocated',
           comments: comments || allocation.comments || null
         })
         .where({ ID: allocationId })
     );
+
+    if (allocation.asset_ID) {
+      await tx.run(
+        UPDATE(Asset)
+          .set({ status: 'Allocated' })
+          .where({ ID: allocation.asset_ID })
+      );
+    }
 
     return {
       success: true,
