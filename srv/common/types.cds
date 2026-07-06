@@ -184,3 +184,20 @@ type AIQuestionResult {
   question : String;
   answer   : LargeString;
 }
+
+type DocumentRequestResult {
+  ID            : UUID;
+  employeeId    : UUID;
+  employeeName  : String;
+  documentType  : String;
+  documentName  : String;
+  description   : String;
+  isMandatory   : Boolean;
+  requestReason : String;
+  dueDate       : Date;
+  remarks       : String;
+  status        : String;
+  requestedBy   : String;
+  createdAt     : Timestamp;
+  documentId    : UUID;
+}

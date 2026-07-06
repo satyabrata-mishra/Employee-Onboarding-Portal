@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Standalone Admin Portal - OnboardPortal</title>
+  
+  <!-- Premium Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- CSS Stylesheets -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+
+  <!-- Admin Application Wrapper -->
+  <div class="app-container">
+    
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <i data-lucide="shield-alert" class="logo-icon" style="color: var(--primary);"></i>
+          <span>AdminConsole</span>
+        </div>
+      </div>
+      
+      <nav class="sidebar-nav">
+        <ul id="nav-list">
+          <li class="active">
+            <a href="#">
+              <i data-lucide="users"></i>
+              <span>Employee Directory</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+      
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <div class="avatar" style="background-color: var(--primary);">A</div>
+          <div class="user-details">
+            <span class="user-name">System Administrator</span>
+            <span class="user-role-badge" style="background: var(--primary-glow); color: var(--primary);">PUBLIC DEV ACCESS</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-layout">
+      
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="page-title">Employee Management</h1>
+        </div>
+        <div class="topbar-right" style="gap: 16px;">
+          <!-- Theme Toggle -->
+          <button class="icon-btn" id="theme-toggle-btn" title="Toggle Theme">
+            <i data-lucide="sun" class="sun-icon"></i>
+            <i data-lucide="moon" class="moon-icon"></i>
+          </button>
+          
+          <button class="btn-primary" id="btn-add-employee">
+            <i data-lucide="user-plus"></i> Add Employee
+          </button>
+        </div>
+      </header>
+
+      <!-- Viewport -->
+      <section class="content-viewport">
+        
+        <!-- Filters & Search Toolbar -->
+        <div class="glass-panel" style="margin-bottom: 24px; padding: 20px;">
+          <div class="grid-4" style="gap: 16px; align-items: flex-end;">
+            
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="search-input">Search Employee</label>
+              <div style="position: relative;">
+                <input type="text" id="search-input" class="form-control" placeholder="Search ID, Name, Email..." style="width: 100%; padding-left: 36px;" />
+                <i data-lucide="search" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-muted);"></i>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="filter-dept">Department</label>
+              <select id="filter-dept" class="form-control">
+                <option value="">All Departments</option>
+                <!-- Dynamically populated -->
+              </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="filter-role">Candidate Role</label>
+              <select id="filter-role" class="form-control">
+                <option value="">All Roles</option>
+                <option value="Candidate">Candidate</option>
+                <option value="HR">HR</option>
+                <option value="Manager">Manager</option>
+                <option value="IT">IT</option>
+              </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="filter-status">Employee Status</label>
+              <select id="filter-status" class="form-control">
+                <option value="">All Statuses</option>
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+                <option value="Onboarding">Onboarding</option>
+                <option value="Draft">Draft</option>
+              </select>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Employee Listing Panel -->
+        <div class="glass-panel" style="padding: 0;">
+          <div class="premium-table-wrapper">
+            <table class="premium-table" id="employees-table">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Employee ID</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Department</th>
+                  <th>Default Password</th>
+                  <th>Status</th>
+                  <th style="text-align: right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="employees-list-body">
+                <!-- Dynamically populated -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+      
+    </main>
+  </div>
+
+  <!-- Add / Edit Employee Modal Overlay -->
+  <div class="modal-overlay" id="employee-modal-overlay" onclick="if(event.target === this) hideEmployeeModal()">
+    <div class="modal" style="max-width: 600px;">
+      <div class="modal-header">
+        <h3 id="modal-title">Add New Employee</h3>
+        <button class="icon-btn" onclick="hideEmployeeModal()"><i data-lucide="x"></i></button>
+      </div>
+      <form id="employee-form" onsubmit="saveEmployee(event)">
+        <input type="hidden" id="emp-id" />
+        <div class="modal-body grid-2" style="gap: 16px; padding: 20px 0;">
+          
+          <div class="form-group">
+            <label for="emp-first-name">First Name *</label>
+            <input type="text" id="emp-first-name" class="form-control" required placeholder="Jane" />
+          </div>
+
+          <div class="form-group">
+            <label for="emp-last-name">Last Name *</label>
+            <input type="text" id="emp-last-name" class="form-control" required placeholder="HR" />
+          </div>
+
+          <div class="form-group">
+            <label for="emp-email">Email Address *</label>
+            <input type="email" id="emp-email" class="form-control" required placeholder="hr@portal.local" />
+          </div>
+
+          <div class="form-group">
+            <label for="emp-phone">Phone Number</label>
+            <input type="text" id="emp-phone" class="form-control" placeholder="1234567890" />
+          </div>
+
+          <div class="form-group">
+            <label for="emp-joining-date">Date of Joining *</label>
+            <input type="date" id="emp-joining-date" class="form-control" required />
+          </div>
+
+          <div class="form-group">
+            <label for="emp-status">Employee Status *</label>
+            <select id="emp-status" class="form-control" required>
+              <option value="Active">Active</option>
+              <option value="Inactive">Inactive</option>
+              <option value="Onboarding">Onboarding</option>
+              <option value="Draft">Draft</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="emp-role">Candidate Role *</label>
+            <select id="emp-role" class="form-control" required>
+              <option value="Candidate">Candidate</option>
+              <option value="HR">HR</option>
+              <option value="Manager">Manager</option>
+              <option value="IT">IT</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="emp-dept">Department</label>
+            <select id="emp-dept" class="form-control">
+              <option value="">None</option>
+              <!-- Dynamically populated -->
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="emp-designation">Designation</label>
+            <select id="emp-designation" class="form-control">
+              <option value="">None</option>
+              <!-- Dynamically populated -->
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="emp-location">Location</label>
+            <select id="emp-location" class="form-control">
+              <option value="">None</option>
+              <!-- Dynamically populated -->
+            </select>
+          </div>
+
+
+
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" onclick="hideEmployeeModal()">Cancel</button>
+          <button type="submit" class="btn-primary">Save Employee</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- View Employee Details Modal -->
+  <div class="modal-overlay" id="employee-details-modal-overlay">
+    <div class="modal" style="max-width: 500px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="details-modal-title">Employee Details</h3>
+        <button class="close-btn" onclick="hideEmployeeDetailsModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="employee-details-content">
+        <!-- Dynamically populated -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="hideEmployeeDetailsModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Global Loading Overlay -->
+  <div class="loading-overlay" id="loading-overlay" style="opacity: 0; pointer-events: none;">
+    <div class="spinner"></div>
+    <span>Loading admin console...</span>
+  </div>
+
+  <!-- Toast Notification System -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- Admin Controller -->
+  <script src="admin.js"></script>
+</body>
+</html>

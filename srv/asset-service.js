@@ -11,8 +11,47 @@ module.exports = cds.service.impl(async function () {
   const {
     Employee,
     Asset,
-    AssetAllocation
+    AssetAllocation,
+    AssetRequest,
+    AssetRequestItem,
+    AssetHistory,
+    Notification,
+    Task
   } = cds.entities('onboarding');
+
+  this.before('READ', 'AssetRequests', async req => {
+    // IT and HR can read all
+    if (req.user?.is('ITRole') || req.user?.is('HRRole')) return;
+
+    if (req.user?.is('ManagerRole')) {
+      const manager = await getEmployeeForCurrentUser(req);
+      if (manager) {
+        req.query.where({ requestedBy_ID: manager.ID });
+      }
+    } else if (req.user?.is('CandidateRole')) {
+      const employee = await getEmployeeForCurrentUser(req);
+      if (employee) {
+        req.query.where({ employee_ID: employee.ID });
+      }
+    }
+  });
+
+  this.before('READ', 'AssetRequestItems', async req => {
+    // IT and HR can read all
+    if (req.user?.is('ITRole') || req.user?.is('HRRole')) return;
+
+    if (req.user?.is('ManagerRole')) {
+      const manager = await getEmployeeForCurrentUser(req);
+      if (manager) {
+        req.query.where({ 'request.requestedBy_ID': manager.ID });
+      }
+    } else if (req.user?.is('CandidateRole')) {
+      const employee = await getEmployeeForCurrentUser(req);
+      if (employee) {
+        req.query.where({ 'request.employee_ID': employee.ID });
+      }
+    }
+  });
 
   function readAttr(user, attrName) {
     const value = user?.attr?.[attrName];
@@ -71,6 +110,47 @@ module.exports = cds.service.impl(async function () {
 
   function now() {
     return new Date();
+  }
+
+  async function sendNotification(tx, recipientId, title, message, type, relatedEntity, relatedEntityId) {
+    try {
+      const activeTx = tx || cds.db;
+      await activeTx.run(
+        INSERT.into(Notification).entries({
+          ID: cds.utils.uuid(),
+          recipientId,
+          title,
+          message,
+          type: type || 'Asset',
+          priority: 'High',
+          status: 'Unread',
+          relatedEntity: relatedEntity || 'Asset',
+          relatedEntityId: relatedEntityId || '',
+          createdAt: now()
+        })
+      );
+    } catch (err) {
+      LOG.warn('Failed to send notification:', err.message);
+    }
+  }
+
+  async function logAssetHistory(tx, assetId, performedBy, prevStatus, newStatus, comments) {
+    try {
+      const activeTx = tx || cds.db;
+      await activeTx.run(
+        INSERT.into(AssetHistory).entries({
+          ID: cds.utils.uuid(),
+          asset_ID: assetId,
+          timestamp: now(),
+          performedBy: performedBy || 'System',
+          prevStatus: prevStatus || 'N/A',
+          newStatus: newStatus || 'N/A',
+          comments: comments || ''
+        })
+      );
+    } catch (err) {
+      LOG.warn('Failed to log asset history:', err.message);
+    }
   }
 
   function normalizeAssetStatus(status) {
@@ -807,6 +887,431 @@ module.exports = cds.service.impl(async function () {
     return {
       success: true,
       message: 'Asset receipt confirmed successfully.',
+      ID: allocationId
+    };
+  });
+
+  /* ------------------------------------------------------------------
+   * createAssetRequest(employeeId, justification, requiredDate, items)
+   * ------------------------------------------------------------------ */
+  this.on('createAssetRequest', async req => {
+    const tx = cds.tx(req);
+    const userInfo = getCurrentUserInfo(req);
+    const { employeeId, justification, requiredDate, items } = req.data;
+
+    if (!employeeId) return req.reject(400, 'Employee ID is required.');
+    if (!items || !items.length) return req.reject(400, 'At least one asset item must be requested.');
+
+    // Find the manager's employee record
+    const manager = await getEmployeeForCurrentUser(req);
+    if (!manager) return req.reject(403, 'Only registered managers can request assets.');
+
+    // Verify employee reports to this manager
+    const employee = await tx.run(SELECT.one.from(Employee).where({ ID: employeeId }));
+    if (!employee) return req.reject(404, 'Employee not found.');
+    if (employee.manager_ID !== manager.ID) {
+      return req.reject(403, 'You can only request assets for employees in your reporting team.');
+    }
+
+    const requestId = cds.utils.uuid();
+    await tx.run(
+      INSERT.into(AssetRequest).entries({
+        ID: requestId,
+        employee_ID: employeeId,
+        requestedBy_ID: manager.ID,
+        requestDate: now(),
+        status: 'Submitted',
+        justification: justification || null,
+        requiredDate: requiredDate || null
+      })
+    );
+
+    for (const item of items) {
+      await tx.run(
+        INSERT.into(AssetRequestItem).entries({
+          ID: cds.utils.uuid(),
+          request_ID: requestId,
+          assetType_code: item.assetType_code,
+          quantity: item.quantity || 1,
+          status: 'Pending',
+          remarks: null
+        })
+      );
+    }
+
+    // Notify IT Team
+    await sendNotification(
+      tx,
+      '', // broadcast to IT
+      'New Asset Request Submitted',
+      `Manager ${manager.firstName} ${manager.lastName} has submitted an asset request for ${employee.firstName} ${employee.lastName}.`,
+      'Asset',
+      'AssetRequest',
+      requestId
+    );
+
+    return {
+      success: true,
+      message: 'Asset request submitted successfully to the IT team.',
+      ID: requestId
+    };
+  });
+
+  /* ------------------------------------------------------------------
+   * reviewRequestItem(itemId, status, comments)
+   * ------------------------------------------------------------------ */
+  this.on('reviewRequestItem', async req => {
+    const tx = cds.tx(req);
+    const userInfo = getCurrentUserInfo(req);
+    const { itemId, status, comments } = req.data;
+
+    if (!itemId) return req.reject(400, 'Item ID is required.');
+    if (status !== 'Approved' && status !== 'Rejected') {
+      return req.reject(400, "Status must be 'Approved' or 'Rejected'.");
+    }
+    if (status === 'Rejected' && !comments) {
+      return req.reject(400, 'Comments are mandatory when rejecting a request item.');
+    }
+
+    const item = await tx.run(SELECT.one.from(AssetRequestItem).where({ ID: itemId }));
+    if (!item) return req.reject(404, 'Asset request item not found.');
+
+    await tx.run(
+      UPDATE(AssetRequestItem)
+        .set({ status: status, remarks: comments || null })
+        .where({ ID: itemId })
+    );
+
+    // Update parent request status dynamically based on all items
+    const allItems = await tx.run(SELECT.from(AssetRequestItem).where({ request_ID: item.request_ID }));
+    const parentRequest = await tx.run(SELECT.one.from(AssetRequest).where({ ID: item.request_ID }));
+    
+    let allRejected = allItems.every(i => i.status === 'Rejected');
+    let allApprovedOrRejected = allItems.every(i => i.status === 'Approved' || i.status === 'Rejected');
+
+    let newParentStatus = parentRequest.status;
+    if (allRejected) {
+      newParentStatus = 'Rejected';
+    } else if (allApprovedOrRejected) {
+      newParentStatus = 'Approved';
+    } else {
+      newParentStatus = 'Pending IT Review';
+    }
+
+    await tx.run(
+      UPDATE(AssetRequest)
+        .set({ status: newParentStatus })
+        .where({ ID: item.request_ID })
+    );
+
+    // Notify Manager
+    const manager = await tx.run(SELECT.one.from(Employee).where({ ID: parentRequest.requestedBy_ID }));
+    if (manager && manager.userId) {
+      await sendNotification(
+        tx,
+        manager.userId,
+        `Asset Request Item Reviewed: ${status}`,
+        `Your request for category "${item.assetType_code}" has been ${status.toLowerCase()} by IT. Comments: ${comments || 'None'}`,
+        'Asset',
+        'AssetRequest',
+        parentRequest.ID
+      );
+    }
+
+    return {
+      success: true,
+      message: `Request item has been successfully ${status.toLowerCase()}.`,
+      ID: itemId
+    };
+  });
+
+  /* ------------------------------------------------------------------
+   * allocateRequestedAsset(itemId, assetId, expectedReturnDate, remarks)
+   * ------------------------------------------------------------------ */
+  this.on('allocateRequestedAsset', async req => {
+    const tx = cds.tx(req);
+    const userInfo = getCurrentUserInfo(req);
+    const { itemId, assetId, expectedReturnDate, remarks } = req.data;
+
+    if (!itemId) return req.reject(400, 'Item ID is required.');
+    if (!assetId) return req.reject(400, 'Asset ID is required.');
+
+    const item = await tx.run(SELECT.one.from(AssetRequestItem).where({ ID: itemId }));
+    if (!item) return req.reject(404, 'Asset request item not found.');
+
+    const asset = await tx.run(SELECT.one.from(Asset).where({ ID: assetId }));
+    if (!asset) return req.reject(404, 'Asset not found in inventory.');
+    if (asset.status !== 'Available') {
+      return req.reject(409, `Asset is not available (Current status: ${asset.status}).`);
+    }
+
+    const parentRequest = await tx.run(SELECT.one.from(AssetRequest).where({ ID: item.request_ID }));
+
+    // Create the allocation record as Reserved
+    const allocationId = cds.utils.uuid();
+    await tx.run(
+      INSERT.into(AssetAllocation).entries({
+        ID: allocationId,
+        allocationDate: todayDate(),
+        returnDate: expectedReturnDate || null,
+        status: 'Reserved',
+        employee_ID: parentRequest.employee_ID,
+        asset_ID: assetId,
+        allocatedBy: userInfo.userId || 'IT Team',
+        receiptConfirmed: false,
+        comments: remarks || null,
+        requestItem_ID: itemId
+      })
+    );
+
+    // Update item to Allocated and link the asset
+    await tx.run(
+      UPDATE(AssetRequestItem)
+        .set({ status: 'Allocated', allocatedAsset_ID: assetId })
+        .where({ ID: itemId })
+    );
+
+    // Update inventory status
+    await tx.run(
+      UPDATE(Asset)
+        .set({ status: 'Reserved' })
+        .where({ ID: assetId })
+    );
+
+    // Log history
+    await logAssetHistory(
+      tx,
+      assetId,
+      userInfo.userId || 'IT Team',
+      'Available',
+      'Reserved',
+      `Allocated to request item: ${itemId} for employee ${parentRequest.employee_ID}`
+    );
+
+    // Update parent request status
+    const allItems = await tx.run(SELECT.from(AssetRequestItem).where({ request_ID: item.request_ID }));
+    const allAllocatedOrRejected = allItems.every(i => i.status === 'Allocated' || i.status === 'Rejected');
+    
+    let newParentStatus = parentRequest.status;
+    if (allAllocatedOrRejected) {
+      newParentStatus = 'Fully Allocated';
+    } else {
+      newParentStatus = 'Partially Allocated';
+    }
+
+    await tx.run(
+      UPDATE(AssetRequest)
+        .set({ status: newParentStatus })
+        .where({ ID: item.request_ID })
+    );
+
+    return {
+      success: true,
+      message: 'Asset successfully allocated and reserved from inventory.',
+      ID: allocationId
+    };
+  });
+
+  /* ------------------------------------------------------------------
+   * handOverAsset(allocationId)
+   * ------------------------------------------------------------------ */
+  this.on('handOverAsset', async req => {
+    const tx = cds.tx(req);
+    const userInfo = getCurrentUserInfo(req);
+    const { allocationId } = req.data;
+
+    if (!allocationId) return req.reject(400, 'Allocation ID is required.');
+
+    const allocation = await tx.run(SELECT.one.from(AssetAllocation).where({ ID: allocationId }));
+    if (!allocation) return req.reject(404, 'Asset allocation record not found.');
+
+    await tx.run(
+      UPDATE(AssetAllocation)
+        .set({ status: 'Handed Over' })
+        .where({ ID: allocationId })
+    );
+
+    // If linked to a request item, update its status
+    if (allocation.requestItem_ID) {
+      await tx.run(
+        UPDATE(AssetRequestItem)
+          .set({ status: 'Handed Over' })
+          .where({ ID: allocation.requestItem_ID })
+      );
+      
+      const item = await tx.run(SELECT.one.from(AssetRequestItem).where({ ID: allocation.requestItem_ID }));
+      await tx.run(
+        UPDATE(AssetRequest)
+          .set({ status: 'Employee Confirmation Pending' })
+          .where({ ID: item.request_ID })
+      );
+    }
+
+    // Log history
+    await logAssetHistory(
+      tx,
+      allocation.asset_ID,
+      userInfo.userId || 'IT Team',
+      'Reserved',
+      'Handed Over',
+      'Asset physically handed over to employee.'
+    );
+
+    // Notify employee to confirm receipt
+    const employee = await tx.run(SELECT.one.from(Employee).where({ ID: allocation.employee_ID }));
+    if (employee && employee.userId) {
+      await sendNotification(
+        tx,
+        employee.userId,
+        'Asset Pending Your Confirmation',
+        'Your allocated device has been marked as handed over. Please confirm receipt in the My Assets dashboard.',
+        'Asset',
+        'AssetAllocation',
+        allocationId
+      );
+    }
+
+    return {
+      success: true,
+      message: 'Asset marked as handed over. Awaiting employee confirmation.',
+      ID: allocationId
+    };
+  });
+
+  /* ------------------------------------------------------------------
+   * confirmAssetReceiptWithIssue(allocationId, status, issueType, issueDetails, comments)
+   * ------------------------------------------------------------------ */
+  this.on('confirmAssetReceiptWithIssue', async req => {
+    const tx = cds.tx(req);
+    const userInfo = getCurrentUserInfo(req);
+    const { allocationId, status, issueType, issueDetails, comments } = req.data;
+
+    if (!allocationId) return req.reject(400, 'Allocation ID is required.');
+    if (status !== 'Active' && status !== 'IssueReported') {
+      return req.reject(400, "Status must be 'Active' or 'IssueReported'.");
+    }
+
+    const allocation = await tx.run(SELECT.one.from(AssetAllocation).where({ ID: allocationId }));
+    if (!allocation) return req.reject(404, 'Asset allocation record not found.');
+
+    if (status === 'Active') {
+      // Confirmed receipt successfully
+      await tx.run(
+        UPDATE(AssetAllocation)
+          .set({
+            status: 'Active',
+            receiptConfirmed: true,
+            receiptConfirmedAt: now(),
+            comments: comments || null
+          })
+          .where({ ID: allocationId })
+      );
+
+      // Update physical asset to Allocated
+      await tx.run(
+        UPDATE(Asset)
+          .set({ status: 'Allocated' })
+          .where({ ID: allocation.asset_ID })
+      );
+
+      // Log history
+      await logAssetHistory(
+        tx,
+        allocation.asset_ID,
+        userInfo.userId || 'Employee',
+        'Handed Over',
+        'Allocated',
+        'Employee confirmed asset receipt: ' + (comments || 'No comments.')
+      );
+
+      // Update request item and request status
+      if (allocation.requestItem_ID) {
+        await tx.run(
+          UPDATE(AssetRequestItem)
+            .set({ status: 'Confirmed' })
+            .where({ ID: allocation.requestItem_ID })
+        );
+
+        const item = await tx.run(SELECT.one.from(AssetRequestItem).where({ ID: allocation.requestItem_ID }));
+        const allItems = await tx.run(SELECT.from(AssetRequestItem).where({ request_ID: item.request_ID }));
+        const allCompletedOrRejected = allItems.every(i => i.status === 'Confirmed' || i.status === 'Rejected');
+
+        if (allCompletedOrRejected) {
+          await tx.run(
+            UPDATE(AssetRequest)
+              .set({ status: 'Active' })
+              .where({ ID: item.request_ID })
+          );
+        }
+      }
+    } else {
+      // Issue reported!
+      if (!issueType) return req.reject(400, 'Issue Type is required when reporting an issue.');
+      if (!issueDetails) return req.reject(400, 'Issue Details are required when reporting an issue.');
+
+      await tx.run(
+        UPDATE(AssetAllocation)
+          .set({
+            status: 'IssueReported',
+            reportedIssue: issueType,
+            issueDetails: issueDetails,
+            issueReportedAt: now(),
+            comments: comments || null
+          })
+          .where({ ID: allocationId })
+      );
+
+      // Update request item
+      if (allocation.requestItem_ID) {
+        await tx.run(
+          UPDATE(AssetRequestItem)
+            .set({ status: 'IssueReported' })
+            .where({ ID: allocation.requestItem_ID })
+        );
+      }
+
+      // Log history
+      await logAssetHistory(
+        tx,
+        allocation.asset_ID,
+        userInfo.userId || 'Employee',
+        'Handed Over',
+        'IssueReported',
+        `Employee reported issue: ${issueType}. Details: ${issueDetails}`
+      );
+
+      // Create a Task for the IT department
+      const employee = await tx.run(SELECT.one.from(Employee).where({ ID: allocation.employee_ID }));
+      const employeeName = employee ? `${employee.firstName} ${employee.lastName}` : 'Employee';
+      
+      await tx.run(
+        INSERT.into(Task).entries({
+          ID: cds.utils.uuid(),
+          title: `Resolve Asset Allocation Issue: ${issueType} for ${employeeName}`,
+          description: `Employee reported an issue with their allocated device. Issue Type: ${issueType}. Details: ${issueDetails}. Employee Comments: ${comments || 'None'}`,
+          status: 'Pending',
+          priority: 'High',
+          dueDate: new Date(Date.now() + 2 * 24 * 60 * 60 * 1000), // due in 2 days
+          assignedTo_ID: allocation.employee_ID, // keep it linked to the candidate's onboarding context
+          taskType: 'ITSupport'
+        })
+      );
+
+      // Notify IT Team
+      await sendNotification(
+        tx,
+        '', // broadcast to IT
+        'Asset Issue Reported by Employee',
+        `Employee ${employeeName} reported a "${issueType}" issue with their allocated device. A follow-up support task has been created.`,
+        'Asset',
+        'AssetAllocation',
+        allocationId
+      );
+    }
+
+    return {
+      success: true,
+      message: status === 'Active' ? 'Asset receipt confirmed.' : 'Issue successfully reported to IT support.',
       ID: allocationId
     };
   });

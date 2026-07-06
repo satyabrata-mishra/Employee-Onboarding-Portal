@@ -1,4 +1,20 @@
 const cds = require('@sap/cds');
+const crypto = require('crypto');
+
+function hashPassword(password) {
+  if (!password) return null;
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password, storedPassword) {
+  if (!storedPassword) return false;
+  const [salt, originalHash] = storedPassword.split(':');
+  if (!salt || !originalHash) return false;
+  const hash = crypto.pbkdf2Sync(password, salt, 1000, 64, 'sha512').toString('hex');
+  return hash === originalHash;
+}
 
 module.exports = cds.service.impl(async function () {
   const { Employees } = this.entities;
@@ -102,7 +118,7 @@ module.exports = cds.service.impl(async function () {
     if (userInfo.userId) {
       employee = await tx.run(
         SELECT.one
-          .from(Employees)
+          .from('onboarding.Employee')
           .where({ userId: userInfo.userId })
       );
     }
@@ -110,9 +126,33 @@ module.exports = cds.service.impl(async function () {
     if (!employee && userInfo.email) {
       employee = await tx.run(
         SELECT.one
-          .from(Employees)
+          .from('onboarding.Employee')
           .where({ email: normalizeEmail(userInfo.email) })
       );
+    }
+
+    if (!employee) {
+      const userIdLower = (userInfo.userId || '').toLowerCase();
+      const mockRoles = {
+        hr: 'HR',
+        manager: 'Manager',
+        it: 'IT',
+        candidate: 'Candidate',
+        auditor: 'Auditor'
+      };
+      if (mockRoles[userIdLower]) {
+        employee = {
+          ID: `mock-${userIdLower}-id`,
+          employeeId: `EMP-${userIdLower.toUpperCase()}001`,
+          firstName: userIdLower.charAt(0).toUpperCase() + userIdLower.slice(1),
+          lastName: 'Mock',
+          email: `${userIdLower}@portal.local`,
+          role: mockRoles[userIdLower],
+          userId: userIdLower,
+          isFirstLogin: false,
+          status: 'Active'
+        };
+      }
     }
 
     return employee;
@@ -123,7 +163,7 @@ module.exports = cds.service.impl(async function () {
    * Example: EMP-1723456789012
    */
   function generateEmployeeId() {
-    return `EMP-${Date.now()}`;
+    return `EMP-${Math.floor(100000 + Math.random() * 900000)}`;
   }
 
   /**
@@ -136,6 +176,17 @@ module.exports = cds.service.impl(async function () {
       data.employeeId = generateEmployeeId();
     }
 
+    if (!data.userId) {
+      const first = (data.firstName || '').replace(/\s+/g, '').toLowerCase();
+      const last = (data.lastName || '').replace(/\s+/g, '').toLowerCase();
+      data.userId = `${first}${last}`;
+    }
+
+    // Generate deterministic default password: EmployeeID@LastName
+    const defaultPassword = `${data.employeeId}@${data.lastName || 'Portal'}`;
+    data.password = hashPassword(defaultPassword);
+    data.isFirstLogin = true;
+
     if (data.email) {
       data.email = normalizeEmail(data.email);
     }
@@ -144,8 +195,17 @@ module.exports = cds.service.impl(async function () {
       return req.reject(400, 'Please provide a valid email address.');
     }
 
-    if (!data.status) {
-      data.status = 'Draft';
+    // Automatically set status to Created for structured onboarding lifecycle
+    if (!data.status || data.status === 'Draft') {
+      data.status = 'Created';
+    }
+
+    // Automatically associate employee with the creating HR manager
+    if (hasRole(req, 'HRRole')) {
+      const hr = await getEmployeeForCurrentUser(req);
+      if (hr) {
+        data.assignedHR_ID = hr.ID;
+      }
     }
 
     if (!data.role) {
@@ -192,6 +252,9 @@ module.exports = cds.service.impl(async function () {
    */
   this.before('UPDATE', 'Employees', async req => {
     const data = req.data;
+    if (data.password) {
+      data.password = hashPassword(data.password);
+    }
 
     if (data.email) {
       data.email = normalizeEmail(data.email);
@@ -211,7 +274,46 @@ module.exports = cds.service.impl(async function () {
    * This keeps manager access cleaner for enterprise usage.
    */
   this.before('READ', 'Employees', async req => {
-    if (hasRole(req, 'HRRole')) {
+    if (hasRole(req, 'HRRole') && !hasRole(req, 'AdminRole') && req.user.id !== 'privileged' && req.user.id !== 'any') {
+      const hr = await getEmployeeForCurrentUser(req);
+      if (hr) {
+        const hrFilter = [
+          '(',
+          { ref: ['role'] },
+          '!=',
+          { val: 'Candidate' },
+          ')',
+          'or',
+          '(',
+          '(',
+          { ref: ['assignedHR_ID'] },
+          '=',
+          { val: hr.ID },
+          'or',
+          { ref: ['assignedHR_ID'] },
+          '=',
+          { val: null },
+          ')',
+          'and',
+          { ref: ['role'] },
+          '=',
+          { val: 'Candidate' },
+          ')'
+        ];
+        if (req.query.SELECT.where) {
+          req.query.SELECT.where = [
+            '(',
+            ...req.query.SELECT.where,
+            ')',
+            'and',
+            '(',
+            ...hrFilter,
+            ')'
+          ];
+        } else {
+          req.query.SELECT.where = hrFilter;
+        }
+      }
       return;
     }
 
@@ -246,7 +348,157 @@ module.exports = cds.service.impl(async function () {
    * GET CurrentUser()
    */
   this.on('CurrentUser', async req => {
-    return getCurrentUserInfo(req);
+    const info = getCurrentUserInfo(req);
+    if (!info.userId || info.userId === 'privileged' || info.userId === 'anonymous') {
+      return req.reject(401, 'No current user found.');
+    }
+
+    const tx = cds.tx(req);
+    const userIdLower = (info.userId || '').toLowerCase();
+    const employee = await tx.run(
+      SELECT.one.from('onboarding.Employee')
+        .where('lower(userId) =', userIdLower, 'or lower(employeeId) =', userIdLower)
+    );
+
+    if (!employee) {
+      const mockRoles = {
+        hr: 'HR',
+        manager: 'Manager',
+        it: 'IT',
+        candidate: 'Candidate',
+        auditor: 'Auditor'
+      };
+      if (mockRoles[userIdLower]) {
+        return {
+          userId: userIdLower,
+          name: userIdLower.charAt(0).toUpperCase() + userIdLower.slice(1) + ' Mock',
+          email: `${userIdLower}@portal.local`
+        };
+      }
+      return req.reject(401, 'No current user found.');
+    }
+
+    if (employee.status === 'Inactive') {
+      return req.reject(403, 'Your account has been deactivated.');
+    }
+
+    return {
+      userId: employee.userId || employee.employeeId,
+      name: `${employee.firstName} ${employee.lastName}`,
+      email: employee.email
+    };
+  });
+
+  this.on('login', async req => {
+    const { employeeId, password } = req.data;
+    if (!employeeId || !password) {
+      return req.reject(400, 'Employee ID and Password are required.');
+    }
+
+    const tx = cds.tx(req);
+    const idLower = (employeeId || '').toLowerCase();
+    let employee = await tx.run(
+      SELECT.one.from('onboarding.Employee')
+        .where('lower(employeeId) =', idLower, 'or lower(userId) =', idLower)
+    );
+
+    if (!employee) {
+      const mockRoles = {
+        hr: 'HR',
+        manager: 'Manager',
+        it: 'IT',
+        candidate: 'Candidate',
+        auditor: 'Auditor'
+      };
+      if (mockRoles[idLower]) {
+        if (password.toLowerCase() !== idLower) {
+          return req.reject(401, 'Invalid Employee ID or Password.');
+        }
+        employee = {
+          ID: `mock-${idLower}-id`,
+          employeeId: `EMP-${idLower.toUpperCase()}001`,
+          firstName: idLower.charAt(0).toUpperCase() + idLower.slice(1),
+          lastName: 'Mock',
+          email: `${idLower}@portal.local`,
+          role: mockRoles[idLower],
+          userId: idLower,
+          isFirstLogin: false,
+          status: 'Active'
+        };
+      } else {
+        return req.reject(401, 'Invalid Employee ID or Password.');
+      }
+    } else {
+      if (employee.password) {
+        if (!verifyPassword(password, employee.password)) {
+          return req.reject(401, 'Invalid Employee ID or Password.');
+        }
+      } else {
+        // Fallback for CSV-imported users without a set password: password is case-insensitive username/userId or employeeId
+        const expectedPass = (employee.userId || employee.employeeId || '').toLowerCase();
+        if (password.toLowerCase() !== expectedPass && password.toLowerCase() !== (employee.employeeId || '').toLowerCase()) {
+          return req.reject(401, 'Invalid Employee ID or Password.');
+        }
+      }
+    }
+
+    if (employee.status === 'Inactive') {
+      return req.reject(403, 'Your account has been deactivated. Please contact an administrator.');
+    }
+
+    return {
+      success: true,
+      message: 'Login successful.',
+      employee: {
+        ID: employee.ID,
+        employeeId: employee.employeeId,
+        firstName: employee.firstName,
+        lastName: employee.lastName,
+        email: employee.email,
+        role: employee.role,
+        userId: employee.userId,
+        isFirstLogin: !!employee.isFirstLogin
+      }
+    };
+  });
+
+  this.on('changePassword', async req => {
+    const { employeeId, newPassword } = req.data;
+    if (!employeeId || !newPassword) {
+      return req.reject(400, 'Employee ID and New Password are required.');
+    }
+
+    const tx = cds.tx(req);
+    const employee = await tx.run(
+      SELECT.one.from('onboarding.Employee')
+        .where({ employeeId: employeeId })
+    );
+
+    if (!employee) {
+      return req.reject(404, 'Employee not found.');
+    }
+
+    const hashedPassword = hashPassword(newPassword);
+    await tx.run(
+      UPDATE('onboarding.Employee')
+        .set({ password: hashedPassword, isFirstLogin: false })
+        .where({ employeeId: employeeId })
+    );
+
+    return {
+      success: true,
+      message: 'Password changed successfully.'
+    };
+  });
+
+  this.after('READ', 'Employees', each => {
+    if (Array.isArray(each)) {
+      each.forEach(emp => {
+        delete emp.password;
+      });
+    } else if (each) {
+      delete each.password;
+    }
   });
 
   /**
@@ -412,7 +664,7 @@ module.exports = cds.service.impl(async function () {
       return req.reject(404, 'Employee or candidate not found.');
     }
 
-    if (employee.status === 'Active') {
+    if (employee.status === 'Active Employee') {
       return {
         success: true,
         message: 'Employee is already active.',
@@ -423,15 +675,57 @@ module.exports = cds.service.impl(async function () {
     await tx.run(
       UPDATE(Employees)
         .set({
-          status: 'Active',
+          status: 'Active Employee',
           role: employee.role === 'Candidate' ? 'Employee' : employee.role
         })
         .where({ ID: employeeId })
     );
 
+    // Dynamic future notification trigger stub
+    try {
+      LOG.info(`Notification Trigger: Onboarding Completed - Employee: ${employeeId}`);
+    } catch (e) {}
+
     return {
       success: true,
       message: 'Candidate activated successfully.',
+      ID: employeeId
+    };
+  });
+
+  this.on('assignReportingManager', async req => {
+    const tx = cds.tx(req);
+    const { employeeId, managerId } = req.data;
+
+    if (!employeeId) return req.reject(400, 'employeeId is required.');
+    if (!managerId) return req.reject(400, 'managerId is required.');
+
+    const employee = await tx.run(SELECT.one.from(Employees).where({ ID: employeeId }));
+    if (!employee) return req.reject(404, 'Employee not found.');
+
+    const manager = await tx.run(SELECT.one.from(Employees).where({ ID: managerId }));
+    if (!manager) return req.reject(404, 'Reporting manager not found.');
+    if (manager.role !== 'Manager') {
+      return req.reject(400, 'Selected employee does not have the Manager role.');
+    }
+
+    await tx.run(
+      UPDATE(Employees)
+        .set({
+          manager_ID: managerId,
+          status: 'Manager Assigned' // Transitions to Manager Assigned
+        })
+        .where({ ID: employeeId })
+    );
+
+    // Dynamic future notification trigger stub
+    try {
+      LOG.info(`Notification Trigger: Manager Assigned - Employee: ${employeeId}, Manager: ${managerId}`);
+    } catch (e) {}
+
+    return {
+      success: true,
+      message: `Reporting manager ${manager.firstName} ${manager.lastName} assigned successfully.`,
       ID: employeeId
     };
   });

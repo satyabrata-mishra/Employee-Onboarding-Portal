@@ -1,4 +1,16 @@
 code,name,description,active,sortOrder
-LAPTOP,Laptop Computer,Company developer laptop,true,1
-MONITOR,External Monitor,27 inch monitor,true,2
-ACCESS_CARD,Access Badge,Office access card,true,3
+LAPTOP,Laptop,Company issued laptop device,true,1
+DESKTOP,Desktop,Company issued desktop workstation,true,2
+MOBILE,Mobile Phone,Company mobile phone device,true,3
+SIM,SIM Card,Mobile subscription SIM card,true,4
+ID_CARD,ID Card,Employee Identity Card,true,5
+ACCESS_CARD,Access Card,Office security access card,true,6
+MONITOR,Monitor,Display monitor unit,true,7
+KEYBOARD,Keyboard,Computer input keyboard,true,8
+MOUSE,Mouse,Computer pointer mouse,true,9
+HEADSET,Headset,Audio communication headset,true,10
+DOCK,Docking Station,USB-C display docking station,true,11
+CHARGER,Charger,Power charger unit,true,12
+SOFTWARE,Software License,Assigned utility software license,true,13
+VPN,VPN Access,Corporate network VPN access,true,14
+CUSTOM,Other Custom Assets,Any custom hardware or access type,true,15

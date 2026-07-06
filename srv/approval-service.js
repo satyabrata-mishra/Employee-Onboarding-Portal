@@ -10,7 +10,9 @@ module.exports = cds.service.impl(async function () {
    */
   const {
     Employee,
-    Approval
+    Approval,
+    Document,
+    Notification
   } = cds.entities('onboarding');
 
   function readAttr(user, attrName) {
@@ -80,19 +82,38 @@ module.exports = cds.service.impl(async function () {
 
   function appendComment(existingComments, userInfo, newComment) {
     const safeComment = String(newComment || '').trim();
-
-    if (!safeComment) {
-      return existingComments || null;
-    }
-
+    if (!safeComment) return existingComments || null;
     const timestamp = new Date().toISOString();
     const line = `[${timestamp}] ${userInfo.userId}: ${safeComment}`;
-
-    if (!existingComments) {
-      return line;
-    }
-
+    if (!existingComments) return line;
     return `${existingComments}\n${line}`;
+  }
+
+  /**
+   * Fire-and-forget notification helper for DocumentApproval decisions.
+   */
+  async function sendDocApprovalNotification(recipientId, title, message, relatedEntityId) {
+    if (!recipientId) return;
+    try {
+      const sysTx = cds.tx({ user: new cds.User.Privileged() });
+      await sysTx.run(
+        INSERT.into(Notification).entries({
+          ID: cds.utils.uuid(),
+          recipientId,
+          title,
+          message,
+          type: 'Approval',
+          priority: 'High',
+          status: 'Unread',
+          relatedEntity: 'Approval',
+          relatedEntityId: relatedEntityId || '',
+          createdAt: new Date()
+        })
+      );
+      await sysTx.commit();
+    } catch (err) {
+      LOG.warn('Failed to send approval notification:', err.message);
+    }
   }
 
   async function getEmployeeById(tx, employeeId) {
@@ -380,6 +401,47 @@ module.exports = cds.service.impl(async function () {
 
     LOG.info(`Approval ${approvalId} approved by ${userInfo.userId}`);
 
+    /*
+     * For DocumentApproval type: update document status and notify
+     * both the candidate and the HR who raised the request.
+     */
+    if (approval.approvalType === 'DocumentApproval' && approval.workflowId) {
+      try {
+        const docTx = cds.tx({ user: new cds.User.Privileged() });
+        const document = await docTx.run(SELECT.one.from(Document).where({ ID: approval.workflowId }));
+        if (document) {
+          await docTx.run(UPDATE(Document).set({ status: 'Approved' }).where({ ID: document.ID }));
+
+          // Notify the candidate
+          const candidate = await docTx.run(SELECT.one.from(Employee).where({ ID: document.employee_ID }));
+          if (candidate && candidate.userId) {
+            await sendDocApprovalNotification(
+              candidate.userId,
+              'Document Approved ✅',
+              `Your document "${document.fileName}" has been approved by your manager. Your onboarding is progressing well!`,
+              approvalId
+            );
+          }
+
+          // Notify HR (the requestedBy employee)
+          if (approval.requestedBy_ID) {
+            const hrEmployee = await docTx.run(SELECT.one.from(Employee).where({ ID: approval.requestedBy_ID }));
+            if (hrEmployee && hrEmployee.userId) {
+              await sendDocApprovalNotification(
+                hrEmployee.userId,
+                'Document Approval Confirmed',
+                `Manager has approved the document "${document.fileName}" for ${candidate ? candidate.firstName + ' ' + candidate.lastName : 'the candidate'}.`,
+                approvalId
+              );
+            }
+          }
+        }
+        await docTx.commit();
+      } catch (notifErr) {
+        LOG.warn('DocumentApproval post-approve notification error:', notifErr.message);
+      }
+    }
+
     return {
       success: true,
       message: 'Approval request approved successfully.',
@@ -423,6 +485,47 @@ module.exports = cds.service.impl(async function () {
     );
 
     LOG.info(`Approval ${approvalId} rejected by ${userInfo.userId}`);
+
+    /*
+     * For DocumentApproval type: update document status and notify
+     * both the candidate and the HR who raised the request.
+     */
+    if (approval.approvalType === 'DocumentApproval' && approval.workflowId) {
+      try {
+        const docTx = cds.tx({ user: new cds.User.Privileged() });
+        const document = await docTx.run(SELECT.one.from(Document).where({ ID: approval.workflowId }));
+        if (document) {
+          await docTx.run(UPDATE(Document).set({ status: 'ApprovalRejected' }).where({ ID: document.ID }));
+
+          // Notify the candidate
+          const candidate = await docTx.run(SELECT.one.from(Employee).where({ ID: document.employee_ID }));
+          if (candidate && candidate.userId) {
+            await sendDocApprovalNotification(
+              candidate.userId,
+              'Document Approval Rejected ❌',
+              `Your document "${document.fileName}" was not approved by your manager. ${comments ? 'Reason: ' + comments : 'Please contact HR for more information.'}`,
+              approvalId
+            );
+          }
+
+          // Notify HR
+          if (approval.requestedBy_ID) {
+            const hrEmployee = await docTx.run(SELECT.one.from(Employee).where({ ID: approval.requestedBy_ID }));
+            if (hrEmployee && hrEmployee.userId) {
+              await sendDocApprovalNotification(
+                hrEmployee.userId,
+                'Document Approval Rejected by Manager',
+                `Manager rejected the document "${document.fileName}" for ${candidate ? candidate.firstName + ' ' + candidate.lastName : 'the candidate'}. ${comments ? 'Reason: ' + comments : ''}`,
+                approvalId
+              );
+            }
+          }
+        }
+        await docTx.commit();
+      } catch (notifErr) {
+        LOG.warn('DocumentApproval post-reject notification error:', notifErr.message);
+      }
+    }
 
     return {
       success: true,

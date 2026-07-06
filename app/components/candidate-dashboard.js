@@ -101,7 +101,7 @@ async function renderCandidateTasks(container) {
     let listHtml = '';
     
     if (pendingTasks.length === 0) {
-      listHtml = '<div class="notif-empty">🎉 All onboarding tasks completed!</div>';
+      listHtml = '<div class="notif-empty">ðŸŽ‰ All onboarding tasks completed!</div>';
     } else {
       pendingTasks.forEach(task => {
         listHtml += `
@@ -164,29 +164,104 @@ async function triggerCompleteTask(taskId) {
   }
 }
 
-// 3. Document Upload and List View
+// 3. Document Upload â€” Request-Dri// 3. Document Upload — Request-Driven Only
 async function renderCandidateDocuments(container) {
   try {
-    const docs = await apiCall('/document-service/MyDocuments()');
-    
-    // Fetch document types for drop-down value help
-    const docTypes = await apiCall('/master-data-service/ActiveDocumentTypes()');
-    
-    let docTypesOptions = '';
-    docTypes.forEach(dt => {
-      docTypesOptions += `<option value="${dt.code}">${dt.name} - ${dt.description}</option>`;
-    });
+    const [pendingRequests, uploadedDocs] = await Promise.all([
+      apiCall('/document-service/MyDocumentRequests()'),
+      apiCall('/document-service/MyDocuments()')
+    ]);
 
+    // --- Pending Requests Panel ---
+    let requestCards = '';
+    const activeRequests = pendingRequests.filter(r => r.status === 'Pending' || r.status === 'CorrectionsRequested' || r.status === 'Rejected');
+    const otherRequests = pendingRequests.filter(r => r.status !== 'Pending' && r.status !== 'CorrectionsRequested' && r.status !== 'Rejected');
+
+    if (activeRequests.length === 0) {
+      requestCards = `
+        <div class="notif-empty" style="padding:32px;text-align:center;">
+          <i data-lucide="inbox" style="width:40px;height:40px;color:var(--text-muted);display:block;margin:0 auto 12px;"></i>
+          <p style="color:var(--text-muted);">No document requests from HR yet. You'll be notified when HR requires documents from you.</p>
+        </div>`;
+    } else {
+      activeRequests.forEach(req => {
+        const dueDateStr = req.dueDate ? new Date(req.dueDate).toLocaleDateString() : 'No deadline';
+        const isCorrection = req.status === 'CorrectionsRequested' || req.status === 'Rejected';
+        const badgeClass = isCorrection ? 'badge-high' : 'badge-medium';
+        const statusLabel = isCorrection ? 'Correction Required' : 'Pending';
+        const borderStyle = isCorrection ? 'border-left:3px solid var(--danger);' : 'border-left:3px solid var(--warning);';
+        
+        let remarksHtml = '';
+        if (isCorrection && req.remarks) {
+          remarksHtml = `
+            <div style="background:rgba(239,68,68,0.06); border:1px dashed rgba(239,68,68,0.25); border-radius:6px; padding:10px; margin-top:8px; font-size:0.8rem; color:var(--danger);">
+              <strong>HR Remarks:</strong> ${req.remarks}
+            </div>
+          `;
+        } else if (req.description) {
+          remarksHtml = `
+            <p style="margin:4px 0 0;font-size:0.8rem;color:var(--text-muted);">${req.description}</p>
+          `;
+        }
+
+        requestCards += `
+          <div class="glass-panel" style="${borderStyle}margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+              <div style="flex:1;">
+                <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+                  <span class="badge ${badgeClass}">${statusLabel}</span>
+                  <span class="badge badge-low">${req.documentName || req.documentType || 'Document'}</span>
+                  ${req.isMandatory ? '<span class="badge badge-high" style="background:rgba(239,68,68,0.1);color:var(--danger);border:1px solid rgba(239,68,68,0.2);">Mandatory</span>' : '<span class="badge badge-low">Optional</span>'}
+                </div>
+                <p style="margin:0 0 4px;font-weight:600;color:var(--text-primary);">${req.requestReason || 'Please upload the requested document.'}</p>
+                <p style="margin:0;font-size:0.8rem;color:var(--text-muted);">
+                  <i data-lucide="calendar" style="width:12px;height:12px;display:inline;vertical-align:middle;"></i>
+                  Due: <strong>${dueDateStr}</strong> &nbsp;·&nbsp; Requested by: <strong>${req.requestedBy || 'HR'}</strong>
+                </p>
+                ${remarksHtml}
+              </div>
+              <button class="btn-primary" style="white-space:nowrap; ${isCorrection ? 'background:var(--danger);' : ''}" onclick="showUploadModalForRequest('${req.ID}', '${req.documentName || req.documentType || ''}', '${(req.description || req.requestReason || '').replace(/'/g, '')}', '${(req.remarks || '').replace(/'/g, '')}')">
+                <i data-lucide="upload-cloud" style="width:14px;height:14px;"></i> ${isCorrection ? 'Re-upload Document' : 'Upload Document'}
+              </button>
+            </div>
+          </div>`;
+      });
+    }
+
+    // Show fulfilled/cancelled ones in a compact table
+    if (otherRequests.length > 0) {
+      let otherRows = '';
+      otherRequests.forEach(req => {
+        let badge = req.status === 'Fulfilled' ? 'success' : 'high';
+        otherRows += `
+          <tr>
+            <td><span class="badge badge-low">${req.documentName || req.documentType || 'N/A'}</span></td>
+            <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${req.requestReason || '—'}</td>
+            <td>${req.dueDate ? new Date(req.dueDate).toLocaleDateString() : 'N/A'}</td>
+            <td><span class="badge badge-${badge}">${req.status}</span></td>
+          </tr>`;
+      });
+      requestCards += `
+        <div class="premium-table-wrapper" style="margin-top:16px;">
+          <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:8px;">Completed Requests</p>
+          <table class="premium-table">
+            <thead><tr><th>Type</th><th>Reason</th><th>Due</th><th>Status</th></tr></thead>
+            <tbody>${otherRows}</tbody>
+          </table>
+        </div>`;
+    }
+
+    // --- Uploaded Documents Table ---
     let docsTableRows = '';
-    if (docs.length === 0) {
+    if (uploadedDocs.length === 0) {
       docsTableRows = `<tr><td colspan="5" class="notif-empty">No documents uploaded yet.</td></tr>`;
     } else {
-      docs.forEach(doc => {
+      uploadedDocs.forEach(doc => {
         let statusBadge = 'low';
-        if (doc.status === 'Verified') statusBadge = 'success';
-        if (doc.status === 'Rejected') statusBadge = 'high';
-        if (doc.status === 'UnderReview') statusBadge = 'medium';
-        
+        if (doc.status === 'Verified' || doc.status === 'Approved') statusBadge = 'success';
+        if (doc.status === 'Rejected' || doc.status === 'ApprovalRejected') statusBadge = 'high';
+        if (doc.status === 'UnderReview' || doc.status === 'ForwardedForApproval') statusBadge = 'medium';
+
         docsTableRows += `
           <tr>
             <td><strong>${doc.fileName}</strong></td>
@@ -198,134 +273,169 @@ async function renderCandidateDocuments(container) {
                 <i data-lucide="download" style="width:12px; height:12px;"></i> Download
               </button>
             </td>
-          </tr>
-        `;
+          </tr>`;
       });
     }
 
     container.innerHTML = `
-      <div class="grid-2">
-        <!-- Upload Form Card -->
-        <div class="glass-panel">
-          <div class="panel-header">
-            <h2>Upload Credentials</h2>
+      <!-- Pending Requests Panel -->
+      <div class="glass-panel" style="margin-bottom:1.5rem;">
+        <div class="panel-header">
+          <div>
+            <h2 style="margin:0;">Pending Document Requests</h2>
+            <p style="color:var(--text-muted);font-size:0.8rem;margin:4px 0 0;">Upload documents in response to HR requests</p>
           </div>
-          
-          <div class="form-group">
-            <label for="doc-type-select">Document Classification</label>
-            <select id="doc-type-select" class="form-control">
-              ${docTypesOptions}
-            </select>
-          </div>
-          
-          <div class="form-group">
-            <label>Select File</label>
-            <div class="upload-area" id="dropzone">
-              <i data-lucide="upload-cloud"></i>
-              <span>Drag & drop files or click to choose</span>
-              <input type="file" id="file-uploader" style="display:none;" />
-            </div>
-            <div id="file-selected-name" style="margin-top:8px; font-size:0.8rem; color:var(--primary); font-weight:600;"></div>
-          </div>
-          
-          <button class="btn-primary" id="doc-submit-btn" style="width:100%; justify-content:center;">
-            <i data-lucide="shield-check"></i> Submit Document
-          </button>
+          <span class="badge badge-medium" style="font-size:0.85rem;padding:6px 14px;">${activeRequests.length} Pending</span>
         </div>
+        <div style="padding:8px 0;">
+          ${requestCards}
+        </div>
+      </div>
 
-        <!-- Documents Table Card -->
-        <div class="glass-panel">
-          <div class="panel-header">
-            <h2>My Documents</h2>
+      <!-- Uploaded Documents Table -->
+      <div class="glass-panel">
+        <div class="panel-header">
+          <h2>My Uploaded Documents</h2>
+        </div>
+        <div class="premium-table-wrapper">
+          <table class="premium-table">
+            <thead>
+              <tr>
+                <th>File Name</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Uploaded At</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${docsTableRows}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Upload Document Modal -->
+      <div class="modal-overlay" id="upload-doc-modal" onclick="if(event.target===this)hideUploadModal()">
+        <div class="modal" style="max-width:480px;">
+          <div class="modal-header">
+            <h3><i data-lucide="upload-cloud" style="width:18px;height:18px;vertical-align:middle;margin-right:6px;"></i>Upload Document</h3>
+            <button class="icon-btn" onclick="hideUploadModal()"><i data-lucide="x"></i></button>
           </div>
-          <div class="premium-table-wrapper">
-            <table class="premium-table">
-              <thead>
-                <tr>
-                  <th>File Name</th>
-                  <th>Type</th>
-                  <th>Status</th>
-                  <th>Uploaded At</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${docsTableRows}
-              </tbody>
-            </table>
+          <div class="modal-body">
+            <div class="glass-panel" style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.25);padding:12px;margin-bottom:16px;">
+              <p style="margin:0;font-size:0.85rem;font-weight:600;color:var(--warning);">Requested: <span id="upload-modal-type"></span></p>
+              <p style="margin:4px 0 0;font-size:0.8rem;color:var(--text-muted);" id="upload-modal-reason"></p>
+            </div>
+            <input type="hidden" id="upload-request-id" />
+            <div class="form-group">
+              <label>Select File</label>
+              <div class="upload-area" id="modal-dropzone">
+                <i data-lucide="upload-cloud" style="width:32px;height:32px;color:var(--primary);margin-bottom:8px;"></i>
+                <p style="margin:0;font-size:0.85rem;font-weight:600;">Drag & Drop or Click to Upload</p>
+                <p style="margin:4px 0 0;font-size:0.75rem;color:var(--text-muted);">PDF, PNG, JPG, DOCX (Max 10MB)</p>
+                <input type="file" id="modal-file-uploader" style="display:none;" accept=".pdf,.png,.jpg,.jpeg,.docx" />
+              </div>
+              <div id="modal-file-name" style="margin-top:8px;font-size:0.8rem;color:var(--primary);font-weight:600;"></div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-secondary" onclick="hideUploadModal()">Cancel</button>
+            <button class="btn-primary" id="modal-submit-btn">
+              <i data-lucide="shield-check" style="width:14px;height:14px;"></i> Submit Document
+            </button>
           </div>
         </div>
       </div>
     `;
-    
+
     lucide.createIcons();
-    
-    // File inputs wireframe
-    const dropzone = document.getElementById('dropzone');
-    const uploader = document.getElementById('file-uploader');
-    const selectedName = document.getElementById('file-selected-name');
-    const submitBtn = document.getElementById('doc-submit-btn');
-    
+
+    // Wire up upload modal file picker
+    const dropzone = document.getElementById('modal-dropzone');
+    const uploader = document.getElementById('modal-file-uploader');
+    const fileNameDisplay = document.getElementById('modal-file-name');
+    const submitBtn = document.getElementById('modal-submit-btn');
     let activeFile = null;
-    
+
     dropzone.addEventListener('click', () => uploader.click());
-    
-    uploader.addEventListener('change', (e) => {
+    uploader.addEventListener('change', e => {
       if (e.target.files.length > 0) {
-        activeFile = e.target.files[0];
-        selectedName.textContent = `Selected: ${activeFile.name} (${Math.round(activeFile.size / 1024)} KB)`;
+        const file = e.target.files[0];
+        // Enforce 10MB limit (10 * 1024 * 1024 bytes)
+        if (file.size > 10 * 1024 * 1024) {
+          showToast('File size exceeds the 10MB limit.', 'error');
+          uploader.value = '';
+          fileNameDisplay.textContent = '';
+          activeFile = null;
+          return;
+        }
+        activeFile = file;
+        fileNameDisplay.textContent = `Selected: ${activeFile.name} (${Math.round(activeFile.size / 1024)} KB)`;
       }
     });
-    
+
     submitBtn.addEventListener('click', async () => {
-      if (!activeFile) {
-        showToast('Please select a file to upload first.', 'error');
-        return;
-      }
-      
-      const docTypeSelect = document.getElementById('doc-type-select');
-      const docType = docTypeSelect.value;
-      
+      const requestId = document.getElementById('upload-request-id').value;
+      if (!activeFile) { showToast('Please select a file first.', 'error'); return; }
+      if (activeFile.size > 10 * 1024 * 1024) { showToast('File size must be under 10MB.', 'error'); return; }
+      if (!requestId) { showToast('No document request linked.', 'error'); return; }
+
       const loader = document.getElementById('loading-overlay');
       loader.style.opacity = '1';
       loader.style.pointerEvents = 'auto';
-      
+      hideUploadModal();
+
       try {
-        // Read file content as base64 string
         const base64String = await toBase64(activeFile);
-        
-        // Remove data URL prefix (e.g. "data:application/pdf;base64,") if exists
         const cleanedBase64 = base64String.split(',')[1] || base64String;
-        
-        await apiCall('/document-service/Documents', {
+
+        await apiCall('/document-service/fulfillDocumentRequest', {
           method: 'POST',
           body: {
+            requestId,
             fileName: activeFile.name,
-            fileType: activeFile.name.split('.').pop() || 'unknown',
+            fileType: activeFile.name.split('.').pop() || 'bin',
             mimeType: activeFile.type || 'application/octet-stream',
-            documentType_code: docType,
-            content: cleanedBase64,
-            employee_ID: state.candidateId,
-            status: 'UnderReview',
-            uploadDate: new Date().toISOString()
+            content: cleanedBase64
           }
         });
-        
-        showToast('Document uploaded successfully!', 'success');
+
+        showToast('Document uploaded successfully! HR has been notified.', 'success');
+        activeFile = null;
         await loadView();
       } catch (err) {
+        showToast(err.message || 'Upload failed.', 'error');
         console.error(err);
       } finally {
         loader.style.opacity = '0';
         loader.style.pointerEvents = 'none';
       }
     });
-    
+
   } catch (err) {
     container.innerHTML = `<div class="glass-panel"><h2>Error loading documents</h2><p>${err.message}</p></div>`;
   }
 }
 
+// Show upload modal pre-filled for a specific request
+function showUploadModalForRequest(requestId, docType, reason, remarks) {
+  document.getElementById('upload-request-id').value = requestId;
+  document.getElementById('upload-modal-type').textContent = docType || 'Document';
+  
+  let reasonText = reason || '';
+  if (remarks) {
+    reasonText += ` (HR Rejection Remarks: "${remarks}")`;
+  }
+  document.getElementById('upload-modal-reason').textContent = reasonText;
+  document.getElementById('modal-file-name').textContent = '';
+  document.getElementById('modal-file-uploader').value = '';
+  document.getElementById('upload-doc-modal').classList.add('show');
+  lucide.createIcons();
+}
+function hideUploadModal() {
+  document.getElementById('upload-doc-modal').classList.remove('show');
+}
 // Convert files helper
 const toBase64 = file => new Promise((resolve, reject) => {
   const reader = new FileReader();
@@ -369,17 +479,28 @@ async function renderCandidateAssets(container) {
     } else {
       allocations.forEach(alloc => {
         let statusBadge = 'low';
-        if (alloc.status === 'Allocated') statusBadge = 'success';
-        if (alloc.status === 'Reserved') statusBadge = 'medium';
-        if (alloc.status === 'Returned') statusBadge = 'low';
+        if (alloc.status === 'Active' || alloc.status === 'Allocated') statusBadge = 'success';
+        else if (alloc.status === 'Reserved') statusBadge = 'medium';
+        else if (alloc.status === 'Handed Over') statusBadge = 'medium';
+        else if (alloc.status === 'IssueReported') statusBadge = 'high';
+        else if (alloc.status === 'Returned') statusBadge = 'low';
         
         let actions = '';
-        if (alloc.status === 'Reserved' || !alloc.receiptConfirmed) {
+        if (alloc.status === 'Handed Over') {
           actions = `
-            <button class="btn-primary" style="padding: 4px 10px; font-size: 0.75rem;" onclick="triggerConfirmReceipt('${alloc.ID}')">
-              <i data-lucide="check" style="width:12px; height:12px;"></i> Confirm Receipt
-            </button>
+            <div style="display:flex; gap:6px;">
+              <button class="btn-primary" style="padding: 4px 8px; font-size: 0.7rem; background:var(--success); border:none;" onclick="triggerConfirmReceipt('${alloc.ID}')">
+                Confirm Receipt
+              </button>
+              <button class="btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; color:var(--error); border-color:rgba(239,68,68,0.2);" onclick="showReportIssueModal('${alloc.ID}')">
+                Report Issue
+              </button>
+            </div>
           `;
+        } else if (alloc.status === 'Reserved') {
+          actions = `<span style="color:var(--warning); font-size:0.75rem;">⏳ Preparing Handover</span>`;
+        } else if (alloc.status === 'IssueReported') {
+          actions = `<span style="color:var(--error); font-size:0.75rem; font-weight:600;">⚠️ Issue Filed (${alloc.reportedIssue})</span>`;
         } else {
           actions = `<span style="color:var(--success); font-weight:600; font-size:0.8rem;">Confirmed <i data-lucide="check-circle" style="width:12px; height:12px; display:inline;"></i></span>`;
         }
@@ -389,7 +510,7 @@ async function renderCandidateAssets(container) {
             <td><strong>${alloc.asset?.model || 'Generic Device'}</strong></td>
             <td><span class="badge badge-low">${alloc.asset?.assetType_code || 'Hardware'}</span></td>
             <td><code>${alloc.asset?.serialNumber || 'N/A'}</code></td>
-            <td><span class="badge badge-${statusBadge}">${alloc.status}</span></td>
+            <td><span class="badge badge-${statusBadge}">${alloc.status === 'IssueReported' ? 'Issue Reported' : alloc.status}</span></td>
             <td>${alloc.allocationDate || 'Pending'}</td>
             <td>${actions}</td>
           </tr>
@@ -401,7 +522,7 @@ async function renderCandidateAssets(container) {
       <div class="glass-panel">
         <div class="panel-header">
           <h2>My Assigned Hardware</h2>
-          <p style="color:var(--text-muted); font-size:0.8rem;">Confirm receipt once you have physical possession of the devices.</p>
+          <p style="color:var(--text-muted); font-size:0.8rem;">Confirm receipt once you have physical possession of the devices, or report any issues to IT.</p>
         </div>
         <div class="premium-table-wrapper">
           <table class="premium-table">
@@ -421,6 +542,46 @@ async function renderCandidateAssets(container) {
           </table>
         </div>
       </div>
+
+      <!-- Report Issue Modal -->
+      <div class="modal-overlay" id="report-issue-modal-overlay">
+        <div class="modal" style="max-width:440px;">
+          <div class="modal-header">
+            <h3><i data-lucide="alert-triangle" style="display:inline; vertical-align:middle; margin-right:6px; color:var(--error);"></i>Report Asset Issue to IT</h3>
+            <button class="icon-btn" onclick="hideReportIssueModal()"><i data-lucide="x"></i></button>
+          </div>
+          <div class="modal-body" style="display:flex; flex-direction:column; gap:16px;">
+            <input type="hidden" id="report-issue-alloc-id" />
+            
+            <div class="form-group">
+              <label for="report-issue-type">Select Issue Type *</label>
+              <select id="report-issue-type" class="form-control" required>
+                <option value="">— Select Issue Category —</option>
+                <option value="WrongAsset">Wrong Asset / Different Model</option>
+                <option value="DamagedAsset">Damaged / Scratched / Cracked</option>
+                <option value="DefectiveHardware">Defective Hardware (Won't Boot/Broken)</option>
+                <option value="IncorrectSerial">Incorrect Serial Number Printed</option>
+                <option value="MissingAccessories">Missing Accessories (Power Charger, Adapter)</option>
+                <option value="Other">Other Issues</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="report-issue-details">Describe the Issue in Detail *</label>
+              <textarea id="report-issue-details" class="form-control" placeholder="Provide details about what is wrong with the device..." rows="4" required></textarea>
+            </div>
+
+            <div class="form-group">
+              <label for="report-issue-comments">Additional Comments (Optional)</label>
+              <input type="text" id="report-issue-comments" class="form-control" placeholder="Package had open seal when handed over." />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-secondary" onclick="hideReportIssueModal()">Cancel</button>
+            <button class="btn-primary" style="background:var(--error); border-color:var(--error);" onclick="triggerReportIssueSubmit()">File Ticket & Report Issue</button>
+          </div>
+        </div>
+      </div>
     `;
     
     lucide.createIcons();
@@ -431,24 +592,88 @@ async function renderCandidateAssets(container) {
 
 // Receipt Confirmed Action
 async function triggerConfirmReceipt(allocationId) {
-  const comment = prompt('Enter confirmation comments (optional):');
-  if (comment === null) return;
+  const comment = prompt('Enter confirmation comments (optional):') || 'Confirmed receipt. Device is in excellent condition.';
   
   const loader = document.getElementById('loading-overlay');
-  loader.style.opacity = '1';
-  loader.style.pointerEvents = 'auto';
+  if (loader) {
+    loader.style.opacity = '1';
+    loader.style.pointerEvents = 'auto';
+  }
   
   try {
-    await apiCall('/asset-service/confirmAssetReceipt', {
+    await apiCall('/asset-service/confirmAssetReceiptWithIssue', {
       method: 'POST',
-      body: { allocationId, comments: comment || 'Received in perfect shape.' }
+      body: {
+        allocationId,
+        status: 'Active',
+        issueType: '',
+        issueDetails: '',
+        comments: comment
+      }
     });
-    showToast('Asset receipt confirmed. Welcome to your workspace!', 'success');
+    showToast('Asset receipt confirmed successfully!', 'success');
     await loadView();
   } catch (err) {
+    showToast('Failed to confirm receipt: ' + err.message, 'error');
     console.error(err);
   } finally {
-    loader.style.opacity = '0';
-    loader.style.pointerEvents = 'none';
+    if (loader) {
+      loader.style.opacity = '0';
+      loader.style.pointerEvents = 'none';
+    }
+  }
+}
+
+function showReportIssueModal(allocationId) {
+  const modal = document.getElementById('report-issue-modal-overlay');
+  if (modal) {
+    document.getElementById('report-issue-alloc-id').value = allocationId;
+    modal.classList.add('show');
+  }
+}
+
+function hideReportIssueModal() {
+  const modal = document.getElementById('report-issue-modal-overlay');
+  if (modal) modal.classList.remove('show');
+}
+
+async function triggerReportIssueSubmit() {
+  const allocationId = document.getElementById('report-issue-alloc-id').value;
+  const issueType = document.getElementById('report-issue-type').value;
+  const issueDetails = document.getElementById('report-issue-details').value;
+  const comments = document.getElementById('report-issue-comments').value;
+
+  if (!issueType) { showToast('Please select an issue category.', 'error'); return; }
+  if (!issueDetails) { showToast('Please describe the details of the issue.', 'error'); return; }
+
+  const loader = document.getElementById('loading-overlay');
+  if (loader) {
+    loader.style.opacity = '1';
+    loader.style.pointerEvents = 'auto';
+  }
+  hideReportIssueModal();
+
+  try {
+    await apiCall('/asset-service/confirmAssetReceiptWithIssue', {
+      method: 'POST',
+      body: {
+        allocationId,
+        status: 'IssueReported',
+        issueType,
+        issueDetails,
+        comments: comments || 'Issue reported during receipt handshake.'
+      }
+    });
+
+    showToast('Issue ticket successfully filed with IT support.', 'warning');
+    await loadView();
+  } catch (err) {
+    showToast('Failed to file issue: ' + err.message, 'error');
+    console.error(err);
+  } finally {
+    if (loader) {
+      loader.style.opacity = '0';
+      loader.style.pointerEvents = 'none';
+    }
   }
 }

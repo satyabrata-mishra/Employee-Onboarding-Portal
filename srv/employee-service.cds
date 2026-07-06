@@ -107,7 +107,7 @@ service EmployeeService @(path: '/employee-service') {
   @restrict: [
     {
       grant : ['READ'],
-      to    : ['CandidateRole']
+      to    : ['CandidateRole', 'HRRole', 'ManagerRole', 'ITRole']
     }
   ]
   function MyProfile()
@@ -194,5 +194,42 @@ service EmployeeService @(path: '/employee-service') {
     employeeId : UUID,
     reason     : String(500)
   ) returns common.ActionResult;
+
+  @restrict: [
+    {
+      grant : ['UPDATE'],
+      to    : ['HRRole']
+    }
+  ]
+  action assignReportingManager(
+    employeeId : UUID,
+    managerId  : UUID
+  ) returns common.ActionResult;
+
+  action login(
+    employeeId : String,
+    password   : String
+  ) returns {
+    success    : Boolean;
+    message    : String;
+    employee   : {
+      ID            : UUID;
+      employeeId    : String;
+      firstName     : String;
+      lastName      : String;
+      email         : String;
+      role          : String;
+      userId        : String;
+      isFirstLogin  : Boolean;
+    }
+  };
+
+  action changePassword(
+    employeeId  : String,
+    newPassword : String
+  ) returns {
+    success     : Boolean;
+    message     : String;
+  };
 
 }

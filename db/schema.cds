@@ -23,6 +23,7 @@ entity Employee : cuid, AuditFields {
 
   department    : Association to Department;
   manager       : Association to Employee;
+  assignedHR    : Association to Employee; // HR manager assigned to this candidate
 
   designation   : Association to Designation;
   location      : Association to Location;
@@ -39,6 +40,8 @@ entity Employee : cuid, AuditFields {
   resumeParsed  : Boolean default false;
 
   userId        : String(100);
+  password      : String(255);
+  isFirstLogin  : Boolean default true;
 }
 
 entity Department : cuid {
@@ -71,8 +74,9 @@ entity Document : cuid, AuditFields {
   uploadDate           : Timestamp;
 
   employee             : Association to Employee;
+  documentRequest      : Association to DocumentRequest;
 
-  status               : String(30); // Uploaded, UnderReview, Verified, Rejected, ReuploadRequired
+  status               : String(30); // Uploaded, UnderReview, Verified, Rejected, ReuploadRequired, ForwardedForApproval, Approved, ApprovalRejected
   verifiedBy           : String(150);
   verifiedAt           : Timestamp;
   verificationComments : String(500);
@@ -231,6 +235,20 @@ entity Notification : cuid, AuditFields {
   relatedEntityId : String(100);
 }
 
+entity DocumentRequest : cuid, AuditFields {
+  employee      : Association to Employee;   // the candidate being requested from
+  requestedBy   : String(150);               // HR userId who created the request
+  documentType  : Association to DocumentType;
+  documentName  : String(150);               // For custom or default document name
+  description   : String(500);
+  isMandatory   : Boolean default true;
+  requestReason : String(500);               // Initial reason or instructions
+  dueDate       : Date;
+  remarks       : String(500);               // Rejection remarks or updates from HR
+  status        : String(30);                // Pending, Fulfilled, Rejected, CorrectionsRequested, Cancelled
+  documentId    : UUID;                      // UUID of the uploaded document once fulfilled
+}
+
 entity AuditLog : cuid {
   entityName : String(100);
   entityId   : String(100);
@@ -243,4 +261,40 @@ entity AuditLog : cuid {
   changedAt  : Timestamp;
 
   remarks    : String(500);
+}
+
+entity AssetRequest : cuid, AuditFields {
+  employee      : Association to Employee;
+  requestedBy   : Association to Employee;
+  requestDate   : Timestamp;
+  status        : String(30); // Draft, Submitted, Pending IT Review, Approved, Partially Allocated, Fully Allocated, Rejected, Handed Over, Employee Confirmation Pending, Active, Cancelled
+  justification : String(500);
+  requiredDate  : Date;
+  itRemarks     : String(500);
+  items         : Composition of many AssetRequestItem on items.request = $self;
+}
+
+entity AssetRequestItem : cuid {
+  request       : Association to AssetRequest;
+  assetType     : Association to AssetType;
+  quantity      : Integer default 1;
+  status        : String(30); // Pending, Approved, Rejected, Allocated, Confirmed
+  allocatedAsset: Association to Asset;
+  remarks       : String(255);
+}
+
+entity AssetHistory : cuid {
+  asset        : Association to Asset;
+  timestamp    : Timestamp;
+  performedBy  : String(150);
+  prevStatus   : String(30);
+  newStatus    : String(30);
+  comments     : String(500);
+}
+
+extend entity AssetAllocation with {
+  requestItem     : Association to AssetRequestItem;
+  reportedIssue   : String(50); // WrongAsset, DamagedAsset, MissingAccessories, IncorrectSerial, DefectiveHardware, Other
+  issueDetails    : String(500);
+  issueReportedAt : Timestamp;
 }

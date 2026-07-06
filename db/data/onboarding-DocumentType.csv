@@ -1,5 +1,13 @@
 code,name,description,active,sortOrder
-RESUME,Resume / CV,Candidate professional profile,true,1
-ID_PROOF,Government ID,National ID or Passport,true,2
-OFFER_LETTER,Signed Offer Letter,Counter-signed contract,true,3
-EDUCATION_CERTIFICATE,Degree Certificate,Highest educational qualification,true,4
+AADHAAR,Aadhaar Card,Government ID card of India,true,1
+PAN,PAN Card,Permanent Account Number card,true,2
+PASSPORT,Passport,International travel document,true,3
+RESUME,Resume,Professional CV / resume,true,4
+OFFER_LETTER,Offer Letter,Signed offer letter,true,5
+EDUCATION,Educational Certificates,Degree/highest qualification certificates,true,6
+EXPERIENCE,Experience Certificates,Relieving / experience letters,true,7
+BANK_PASSBOOK,Bank Passbook,Bank account front page copy,true,8
+CANCELLED_CHEQUE,Cancelled Cheque,Cancelled cheque leaf,true,9
+PHOTO,Passport Photograph,Recent passport-sized photo,true,10
+ADDRESS_PROOF,Address Proof,Electricity bill or utility bill,true,11
+CUSTOM,Other Custom Documents,Any custom requested document,true,12

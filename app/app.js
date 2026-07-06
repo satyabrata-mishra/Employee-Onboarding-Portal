@@ -4,34 +4,31 @@
 
 // Global State
 const state = {
-  activeRole: localStorage.getItem('onboard_active_role') || 'candidate',
+  activeRole: sessionStorage.getItem('onboard_active_role') || null,
   theme: localStorage.getItem('onboard_theme') || 'dark',
-  userProfile: null,
+  userProfile: JSON.parse(sessionStorage.getItem('onboard_user_profile')) || null,
   notifications: [],
   currentPage: 'dashboard',
-  candidateId: 'e0000000-0000-0000-0000-000000000004' // Fixed mock candidate ID from seed data
+  candidateId: sessionStorage.getItem('onboard_candidate_id') || null,
+  authToken: sessionStorage.getItem('onboard_auth_token') || null,
+  isFirstLogin: sessionStorage.getItem('onboard_is_first_login') === 'true'
 };
 
 // API Base URLs
 const API_BASE = '';
 
-// Helper to encode headers for auth switching
+// Helper to encode headers using active logged-in employee token
 const getAuthHeaders = () => {
-  const credentials = {
-    candidate: 'candidate:',
-    hr: 'hr:',
-    manager: 'manager:',
-    it: 'it:'
-  };
-  
-  const rawCreds = credentials[state.activeRole] || 'candidate:';
-  const base64Creds = btoa(rawCreds);
-  
-  return {
-    'Authorization': `Basic ${base64Creds}`,
+  const headers = {
     'Content-Type': 'application/json',
     'Accept': 'application/json'
   };
+  
+  if (state.authToken) {
+    headers['Authorization'] = `Basic ${state.authToken}`;
+  }
+  
+  return headers;
 };
 
 // Unified OData fetch utility
@@ -114,6 +111,7 @@ const navConfigs = {
     { id: 'dashboard', label: 'Manager Home', icon: 'layout-dashboard' },
     { id: 'approvals', label: 'Approvals', icon: 'clipboard-list' },
     { id: 'team', label: 'My Team', icon: 'users' },
+    { id: 'assets', label: 'Asset Requests', icon: 'laptop' },
     { id: 'ai-assistant', label: 'AI Recruiter', icon: 'bot' }
   ],
   it: [
@@ -126,11 +124,12 @@ const navConfigs = {
 // Initialize Application Shell
 document.addEventListener('DOMContentLoaded', () => {
   setupTheme();
-  setupRoleSwitcher();
   setupNotifications();
+  setupLogoutButton();
   initializeAppState();
 });
 
+// Theme Management
 // Theme Management
 function setupTheme() {
   const body = document.documentElement;
@@ -145,22 +144,53 @@ function setupTheme() {
   });
 }
 
-// Role Switcher Setup
-function setupRoleSwitcher() {
-  const select = document.getElementById('mock-user-select');
-  select.value = state.activeRole;
-  
-  select.addEventListener('change', (e) => {
-    state.activeRole = e.target.value;
-    localStorage.setItem('onboard_active_role', state.activeRole);
-    state.currentPage = 'dashboard'; // Reset page to default dashboard
-    initializeAppState();
-    showToast(`Switched active perspective to ${state.activeRole.toUpperCase()}`, 'success');
-  });
+// Logout Button Listener
+function setupLogoutButton() {
+  const logoutBtn = document.getElementById('logout-btn');
+  if (logoutBtn) {
+    logoutBtn.addEventListener('click', handleLogout);
+  }
 }
 
 // State Loading and UI Rendering
 async function initializeAppState() {
+  const appContainer = document.querySelector('.app-container');
+  const logoutBtn = document.getElementById('logout-btn');
+  
+  if (!state.authToken) {
+    appContainer.classList.add('login-mode');
+    if (logoutBtn) logoutBtn.style.display = 'none';
+    const viewport = document.getElementById('content-viewport');
+    renderLoginForm(viewport);
+    
+    // Hide loader for unauthenticated users so they can see the login screen
+    const loader = document.getElementById('loading-overlay');
+    if (loader) {
+      loader.style.opacity = '0';
+      loader.style.pointerEvents = 'none';
+    }
+    return;
+  }
+  
+  appContainer.classList.remove('login-mode');
+  
+  if (state.isFirstLogin) {
+    appContainer.classList.add('first-login-mode');
+    if (logoutBtn) logoutBtn.style.display = 'inline-flex';
+    const viewport = document.getElementById('content-viewport');
+    renderChangePasswordForm(viewport);
+    
+    const loader = document.getElementById('loading-overlay');
+    if (loader) {
+      loader.style.opacity = '0';
+      loader.style.pointerEvents = 'none';
+    }
+    return;
+  }
+  
+  appContainer.classList.remove('first-login-mode');
+  if (logoutBtn) logoutBtn.style.display = 'inline-flex';
+  
   const loader = document.getElementById('loading-overlay');
   loader.style.opacity = '1';
   loader.style.pointerEvents = 'auto';
@@ -186,12 +216,119 @@ async function initializeAppState() {
     
   } catch (err) {
     console.error('Failed to initialize app state:', err);
-    showToast('Failed to fetch user credentials.', 'error');
+    handleLogout();
   } finally {
     // Hide Loader
     loader.style.opacity = '0';
     loader.style.pointerEvents = 'none';
   }
+}
+
+// Render dynamic Login form UI inside content-viewport
+function renderLoginForm(container) {
+  container.innerHTML = `
+    <div class="glass-panel" style="max-width: 400px; width: 100%; padding: 40px; box-shadow: var(--shadow-lg); margin: 20px; box-sizing: border-box;">
+      <div style="text-align: center; margin-bottom: 30px;">
+        <i data-lucide="shield-check" style="width: 48px; height: 48px; color: var(--primary); margin-bottom: 12px; display: inline-block;"></i>
+        <h2 style="font-family: var(--font-heading); font-weight: 700; font-size: 1.8rem; margin-bottom: 6px; color: var(--text-main);">OnboardPortal</h2>
+        <p style="color: var(--text-muted); font-size: 0.85rem;">Employee & Onboarding Console</p>
+      </div>
+      
+      <form id="login-form" onsubmit="handleLoginSubmit(event)">
+        <div class="form-group">
+          <label for="login-username">Employee ID *</label>
+          <input type="text" id="login-username" class="form-control" placeholder="e.g. EMP-HR001" required />
+        </div>
+        
+        <div class="form-group" style="margin-bottom: 24px;">
+          <label for="login-password">Password *</label>
+          <input type="password" id="login-password" class="form-control" placeholder="••••••••" required />
+        </div>
+        
+        <button type="submit" class="btn-primary" style="width: 100%; justify-content: center; padding: 12px; display: inline-flex; align-items: center; gap: 8px;">
+          Sign In <i data-lucide="arrow-right" style="width: 16px; height: 16px;"></i>
+        </button>
+      </form>
+    </div>
+  `;
+  lucide.createIcons();
+}
+
+// Handle Login Submission
+async function handleLoginSubmit(event) {
+  event.preventDefault();
+  const employeeId = document.getElementById('login-username').value.trim();
+  const password = document.getElementById('login-password').value;
+  
+  const loader = document.getElementById('loading-overlay');
+  loader.style.opacity = '1';
+  loader.style.pointerEvents = 'auto';
+  
+  try {
+    const res = await fetch('/employee-service/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({ employeeId, password })
+    });
+    
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error?.message || 'Invalid Employee ID or Password.');
+    }
+    
+    const loginResult = data.value !== undefined ? data.value : data;
+    if (loginResult.success) {
+      const emp = loginResult.employee;
+      const basicUser = emp.userId || emp.employeeId;
+      
+      // Store session
+      state.authToken = btoa(basicUser + ':');
+      state.activeRole = emp.role.toLowerCase();
+      state.userProfile = { name: emp.firstName + ' ' + emp.lastName, ...emp };
+      state.candidateId = emp.ID;
+      state.isFirstLogin = !!emp.isFirstLogin;
+      
+      sessionStorage.setItem('onboard_auth_token', state.authToken);
+      sessionStorage.setItem('onboard_active_role', state.activeRole);
+      sessionStorage.setItem('onboard_user_profile', JSON.stringify(state.userProfile));
+      sessionStorage.setItem('onboard_candidate_id', state.candidateId);
+      sessionStorage.setItem('onboard_is_first_login', state.isFirstLogin ? 'true' : 'false');
+      
+      showToast('Welcome back, ' + emp.firstName + '!', 'success');
+      
+      const appContainer = document.querySelector('.app-container');
+      appContainer.classList.remove('login-mode');
+      
+      state.currentPage = 'dashboard';
+      await initializeAppState();
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    loader.style.opacity = '0';
+    loader.style.pointerEvents = 'none';
+  }
+}
+
+// Log out user
+function handleLogout() {
+  sessionStorage.removeItem('onboard_auth_token');
+  sessionStorage.removeItem('onboard_active_role');
+  sessionStorage.removeItem('onboard_user_profile');
+  sessionStorage.removeItem('onboard_candidate_id');
+  sessionStorage.removeItem('onboard_is_first_login');
+  
+  state.authToken = null;
+  state.activeRole = null;
+  state.userProfile = null;
+  state.candidateId = null;
+  state.isFirstLogin = false;
+  state.currentPage = 'dashboard';
+  
+  initializeAppState();
 }
 
 // Render navigation options dynamically
@@ -231,7 +368,6 @@ async function loadView() {
   const viewport = document.getElementById('content-viewport');
   const title = document.getElementById('page-title');
   
-  // Clean viewport
   viewport.innerHTML = '';
   
   const pageId = state.currentPage;
@@ -240,7 +376,6 @@ async function loadView() {
   title.textContent = pageId.charAt(0).toUpperCase() + pageId.slice(1);
   
   try {
-    // Dynamic import simulation / load components
     if (role === 'candidate') {
       if (pageId === 'dashboard') renderCandidateDashboard(viewport);
       else if (pageId === 'tasks') renderCandidateTasks(viewport);
@@ -257,6 +392,7 @@ async function loadView() {
       if (pageId === 'dashboard') renderManagerDashboard(viewport);
       else if (pageId === 'approvals') renderManagerApprovals(viewport);
       else if (pageId === 'team') renderManagerTeam(viewport);
+      else if (pageId === 'assets') renderManagerAssets(viewport);
       else if (pageId === 'ai-assistant') renderManagerAIAssistant(viewport);
     } 
     else if (role === 'it') {
@@ -277,6 +413,8 @@ function setupNotifications() {
   const dropdown = document.getElementById('notif-dropdown');
   const markReadBtn = document.getElementById('mark-all-read-btn');
   
+  if (!btn || !dropdown || !markReadBtn) return;
+  
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     dropdown.classList.toggle('show');
@@ -285,9 +423,32 @@ function setupNotifications() {
   document.addEventListener('click', () => dropdown.classList.remove('show'));
   dropdown.addEventListener('click', (e) => e.stopPropagation());
   
+  // Show notifications dropdown on hover with debounced closing delay
+  const wrapper = document.querySelector('.notification-wrapper');
+  let notifTimeout = null;
+
+  const showDropdown = () => {
+    if (notifTimeout) clearTimeout(notifTimeout);
+    dropdown.classList.add('show');
+  };
+
+  const hideDropdown = () => {
+    if (notifTimeout) clearTimeout(notifTimeout);
+    notifTimeout = setTimeout(() => {
+      dropdown.classList.remove('show');
+    }, 250); // 250ms debounced window
+  };
+
+  if (wrapper) {
+    wrapper.addEventListener('mouseenter', showDropdown);
+    wrapper.addEventListener('mouseleave', hideDropdown);
+  }
+  dropdown.addEventListener('mouseenter', showDropdown);
+  dropdown.addEventListener('mouseleave', hideDropdown);
+  
   markReadBtn.addEventListener('click', async () => {
     try {
-      await apiCall('/notification-service/markAllNotificationsRead()', { method: 'POST' });
+      await apiCall('/notification-service/markAllNotificationsRead', { method: 'POST' });
       showToast('All notifications marked as read', 'success');
       await refreshNotifications();
     } catch (err) {
@@ -298,6 +459,7 @@ function setupNotifications() {
 
 // Fetch and redraw notifications dropdown list
 async function refreshNotifications() {
+  if (!state.authToken) return;
   try {
     const rawNotifs = await apiCall('/notification-service/MyNotifications()');
     state.notifications = rawNotifs || [];
@@ -350,3 +512,91 @@ async function refreshNotifications() {
     console.error('Notifications refresh error:', err);
   }
 }
+
+// Export login functions to global scope
+window.handleLoginSubmit = handleLoginSubmit;
+window.handleLogout = handleLogout;
+
+function renderChangePasswordForm(container) {
+  container.innerHTML = `
+    <div style="display: flex; align-items: center; justify-content: center; min-height: calc(100vh - 160px); width: 100%;">
+      <div class="glass-panel" style="max-width: 440px; width: 100%; padding: 40px; box-shadow: var(--shadow-lg); margin: 20px; box-sizing: border-box;">
+        <div style="text-align: center; margin-bottom: 24px;">
+          <i data-lucide="key-round" style="width: 48px; height: 48px; color: var(--primary); margin-bottom: 12px; display: inline-block;"></i>
+          <h2 style="font-family: var(--font-heading); font-weight: 700; font-size: 1.6rem; margin-bottom: 6px; color: var(--text-main);">Change Default Password</h2>
+          <p style="color: var(--text-muted); font-size: 0.85rem;">For security reasons, you must update your default password before accessing the portal.</p>
+        </div>
+        
+        <form id="change-password-form" onsubmit="handleChangePasswordSubmit(event)">
+          <div class="form-group">
+            <label for="new-password">New Password *</label>
+            <input type="password" id="new-password" class="form-control" placeholder="Enter new password" required />
+          </div>
+          
+          <div class="form-group" style="margin-bottom: 24px;">
+            <label for="confirm-password">Confirm New Password *</label>
+            <input type="password" id="confirm-password" class="form-control" placeholder="Re-enter new password" required />
+          </div>
+          
+          <button type="submit" class="btn-primary" style="width: 100%; justify-content: center; padding: 12px; display: inline-flex; align-items: center; gap: 8px;">
+            Update Password <i data-lucide="check" style="width: 16px; height: 16px;"></i>
+          </button>
+        </form>
+      </div>
+    </div>
+  `;
+  lucide.createIcons();
+}
+
+async function handleChangePasswordSubmit(event) {
+  event.preventDefault();
+  const newPassword = document.getElementById('new-password').value;
+  const confirmPassword = document.getElementById('confirm-password').value;
+  
+  if (newPassword !== confirmPassword) {
+    showToast('Passwords do not match.', 'error');
+    return;
+  }
+  
+  const loader = document.getElementById('loading-overlay');
+  loader.style.opacity = '1';
+  loader.style.pointerEvents = 'auto';
+  
+  try {
+    const res = await fetch('/employee-service/changePassword', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': `Basic ${state.authToken}`
+      },
+      body: JSON.stringify({
+        employeeId: state.userProfile.employeeId,
+        newPassword: newPassword
+      })
+    });
+    
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error?.message || 'Failed to change password.');
+    }
+    
+    showToast('Password changed successfully!', 'success');
+    
+    state.isFirstLogin = false;
+    sessionStorage.setItem('onboard_is_first_login', 'false');
+    
+    const appContainer = document.querySelector('.app-container');
+    appContainer.classList.remove('first-login-mode');
+    
+    await initializeAppState();
+    
+  } catch (err) {
+    showToast(err.message, 'error');
+  } finally {
+    loader.style.opacity = '0';
+    loader.style.pointerEvents = 'none';
+  }
+}
+
+window.handleChangePasswordSubmit = handleChangePasswordSubmit;

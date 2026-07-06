@@ -308,150 +308,381 @@ async function triggerMarkLost(assetId) {
 // 3. Asset Allocations & Requests View
 async function renderITAllocations(container) {
   try {
-    const allocations = await apiCall('/asset-service/AssetAllocations?$expand=employee,asset');
-    
-    // Fetch lists for allocation wizard
-    const candidates = await apiCall('/employee-service/Employees?$filter=status eq \'Onboarding\'');
-    const availableAssets = await apiCall('/asset-service/AvailableAssets()');
-    
-    let candidateOptions = '';
-    candidates.forEach(c => {
-      candidateOptions += `<option value="${c.ID}">${c.firstName} ${c.lastName} (${c.email})</option>`;
-    });
-    
-    let assetOptions = '';
-    availableAssets.forEach(a => {
-      assetOptions += `<option value="${a.ID}">${a.model} - ${a.assetType_code} (${a.serialNumber})</option>`;
-    });
+    const [requests, allocations, availableAssets] = await Promise.all([
+      apiCall('/asset-service/AssetRequests?$expand=employee,requestedBy,items($expand=assetType)&$orderby=requestDate desc'),
+      apiCall('/asset-service/AssetAllocations?$expand=employee,asset($expand=assetType)&$orderby=allocationDate desc'),
+      apiCall('/asset-service/AvailableAssets()')
+    ]);
 
-    let rowsHtml = '';
-    allocations.forEach(alloc => {
-      let statusBadge = 'low';
-      if (alloc.status === 'Allocated') statusBadge = 'success';
-      if (alloc.status === 'Reserved') statusBadge = 'medium';
-      if (alloc.status === 'Returned') statusBadge = 'low';
-      
-      let actionBtn = '';
-      if (alloc.status !== 'Returned') {
-        actionBtn = `
-          <button class="btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; color:var(--error); border-color:rgba(239,68,68,0.2);" onclick="triggerReturnAsset('${alloc.ID}')">
-            Return Device
-          </button>
+    // Save available assets globally to filter during allocation
+    window.itAvailableAssets = availableAssets;
+
+    // --- Build Asset Requests HTML ---
+    let requestRowsHtml = '';
+    if (requests.length === 0) {
+      requestRowsHtml = `<tr><td colspan="6" class="notif-empty">No asset requests found.</td></tr>`;
+    } else {
+      requests.forEach(req => {
+        let badge = 'low';
+        if (req.status === 'Active' || req.status === 'Fully Allocated') badge = 'success';
+        else if (req.status === 'Rejected' || req.status === 'Cancelled') badge = 'high';
+        else if (req.status === 'Submitted' || req.status === 'Pending IT Review' || req.status === 'Partially Allocated') badge = 'medium';
+
+        const reqDate = req.requestDate ? new Date(req.requestDate).toLocaleDateString() : 'N/A';
+        const reqItems = req.items || [];
+        const itemsListStr = reqItems.map(i => `${i.assetType?.name || i.assetType_code} (Qty: ${i.quantity}) [${i.status}]`).join(', ');
+
+        requestRowsHtml += `
+          <tr style="cursor:pointer;" onclick="toggleITRequestDetail('${req.ID}')">
+            <td><strong>${req.employee?.firstName || ''} ${req.employee?.lastName || 'Candidate'}</strong></td>
+            <td>${req.requestedBy?.firstName || ''} ${req.requestedBy?.lastName || 'Manager'}</td>
+            <td>${reqDate}</td>
+            <td><span class="badge badge-${badge}">${req.status}</span></td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${req.justification || ''}">${req.justification || '—'}</td>
+            <td>
+              <button class="btn-secondary" style="padding:3px 8px;font-size:0.7rem;" onclick="event.stopPropagation(); toggleITRequestDetail('${req.ID}')">
+                <i data-lucide="eye" style="width:11px;height:11px;display:inline;"></i> Review Items
+              </button>
+            </td>
+          </tr>
+          <tr id="it-details-row-${req.ID}" style="display:none; background:rgba(255,255,255,0.015);">
+            <td colspan="6" style="padding: 16px; border-left: 3px solid var(--primary);">
+              <div style="display:flex; flex-direction:column; gap:10px;">
+                <h4 style="margin:0;font-size:0.85rem;color:var(--text-bright);">Requested Items Breakdown:</h4>
+                <div class="premium-table-wrapper" style="margin-top:8px; border:none;">
+                  <table class="premium-nested-table" style="margin:0;">
+                    <thead>
+                      <tr>
+                        <th>Category</th>
+                        <th>Qty</th>
+                        <th>Status</th>
+                        <th>IT Remarks / Comments</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${reqItems.map(i => {
+                        let itemActions = '';
+                        if (i.status === 'Pending') {
+                          itemActions = `
+                            <button class="btn-primary" style="padding:3px 6px; font-size:0.7rem; background:var(--success);" onclick="event.stopPropagation(); triggerReviewItem('${i.ID}', 'Approved')">Approve</button>
+                            <button class="btn-primary" style="padding:3px 6px; font-size:0.7rem; background:var(--error);" onclick="event.stopPropagation(); triggerReviewItem('${i.ID}', 'Rejected')">Reject</button>
+                          `;
+                        } else if (i.status === 'Approved') {
+                          itemActions = `
+                            <button class="btn-primary" style="padding:3px 6px; font-size:0.7rem;" onclick="event.stopPropagation(); showAllocateModal('${i.ID}', '${i.assetType_code}')">
+                              <i data-lucide="plus-circle" style="width:11px;height:11px;display:inline;"></i> Allocate Serial
+                            </button>
+                          `;
+                        } else {
+                          itemActions = `<span style="font-size:0.75rem; color:var(--text-muted);">${i.status}</span>`;
+                        }
+
+                        return `
+                          <tr>
+                            <td><strong>${i.assetType?.name || i.assetType_code}</strong></td>
+                            <td>${i.quantity}</td>
+                            <td><span class="badge badge-${i.status === 'Approved' || i.status === 'Confirmed' || i.status === 'Allocated' ? 'success' : (i.status === 'Rejected' ? 'high' : 'medium')}">${i.status}</span></td>
+                            <td>${i.remarks || '—'}</td>
+                            <td><div style="display:flex;gap:4px;">${itemActions}</div></td>
+                          </tr>
+                        `;
+                      }).join('')}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </td>
+          </tr>
         `;
-      } else {
-        actionBtn = `<span style="color:var(--text-muted); font-size:0.75rem;">Returned</span>`;
-      }
+      });
+    }
 
-      rowsHtml += `
-        <tr>
-          <td><strong>${alloc.employee?.firstName || ''} ${alloc.employee?.lastName || 'Candidate'}</strong></td>
-          <td><strong>${alloc.asset?.model || 'Device'}</strong></td>
-          <td><code>${alloc.asset?.serialNumber || 'N/A'}</code></td>
-          <td><span class="badge badge-${statusBadge}">${alloc.status}</span></td>
-          <td>${alloc.receiptConfirmed ? '<span style="color:var(--success)">Confirmed ✔</span>' : '<span style="color:var(--text-muted)">Awaiting Handshake ⏳</span>'}</td>
-          <td>${actionBtn}</td>
-        </tr>
-      `;
-    });
+    // --- Build Asset Allocations HTML ---
+    let allocationRowsHtml = '';
+    if (allocations.length === 0) {
+      allocationRowsHtml = `<tr><td colspan="7" class="notif-empty">No device allocations logged yet.</td></tr>`;
+    } else {
+      allocations.forEach(alloc => {
+        let statusBadge = 'low';
+        if (alloc.status === 'Active' || alloc.status === 'Allocated') statusBadge = 'success';
+        else if (alloc.status === 'Reserved') statusBadge = 'medium';
+        else if (alloc.status === 'Handed Over') statusBadge = 'medium';
+        else if (alloc.status === 'IssueReported') statusBadge = 'high';
+        else if (alloc.status === 'Returned') statusBadge = 'low';
+
+        let handshake = '';
+        if (alloc.receiptConfirmed) {
+          handshake = `<span style="color:var(--success); font-weight:600;">✔ Confirmed</span>`;
+        } else {
+          handshake = `<span style="color:var(--text-muted); font-size:0.75rem;">⏳ ${alloc.status}</span>`;
+        }
+
+        let actionBtn = '';
+        if (alloc.status === 'Reserved') {
+          actionBtn = `
+            <button class="btn-primary" style="padding: 4px 8px; font-size: 0.7rem; background:var(--warning); color:var(--text-bright); border:none;" onclick="triggerHandOverAsset('${alloc.ID}')">
+              Mark Handed Over
+            </button>
+          `;
+        } else if (alloc.status !== 'Returned') {
+          actionBtn = `
+            <button class="btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; color:var(--error); border-color:rgba(239,68,68,0.2);" onclick="triggerReturnAsset('${alloc.ID}')">
+              Return Device
+            </button>
+          `;
+        } else {
+          actionBtn = `<span style="color:var(--text-muted); font-size:0.75rem;">Returned</span>`;
+        }
+
+        allocationRowsHtml += `
+          <tr>
+            <td><strong>${alloc.employee?.firstName || ''} ${alloc.employee?.lastName || 'Candidate'}</strong></td>
+            <td><strong>${alloc.asset?.model || 'Device'}</strong></td>
+            <td><span class="badge badge-low">${alloc.asset?.assetType?.name || alloc.asset?.assetType_code}</span></td>
+            <td><code>${alloc.asset?.serialNumber || 'N/A'}</code></td>
+            <td><span class="badge badge-${statusBadge}">${alloc.status === 'IssueReported' ? 'Issue Reported' : alloc.status}</span></td>
+            <td>${handshake}</td>
+            <td>${actionBtn}</td>
+          </tr>
+        `;
+      });
+    }
 
     container.innerHTML = `
-      <div class="grid-2">
-        <!-- Allocation form -->
-        <div class="glass-panel">
-          <div class="panel-header">
-            <h2>Hardware Allocation Wizard</h2>
-          </div>
-          
-          <div class="form-group">
-            <label for="alloc-employee">Onboarding Candidate</label>
-            <select id="alloc-employee" class="form-control">
-              ${candidateOptions || '<option disabled>No onboarding candidates found.</option>'}
-            </select>
-          </div>
-          
-          <div class="form-group">
-            <label for="alloc-asset">Available Inventory Item</label>
-            <select id="alloc-asset" class="form-control">
-              ${assetOptions || '<option disabled>No available hardware in stock.</option>'}
-            </select>
-          </div>
-          
-          <div class="form-group">
-            <label for="alloc-comments">Allocation Notes / Remarks</label>
-            <input type="text" id="alloc-comments" class="form-control" placeholder="Configured developer baseline package." />
-          </div>
-          
-          <div style="display:flex; gap:12px; margin-top:20px;">
-            <button class="btn-primary" onclick="triggerAllocateAsset('allocate')" style="flex:1; justify-content:center;">
-              <i data-lucide="check"></i> Allocate Device
-            </button>
-            <button class="btn-secondary" onclick="triggerAllocateAsset('reserve')" style="flex:1; justify-content:center;">
-              <i data-lucide="bookmark"></i> Reserve Device
-            </button>
-          </div>
+      <!-- Asset Requests Section -->
+      <div class="glass-panel" style="margin-bottom:24px;">
+        <div class="panel-header">
+          <h2>Pending Team Hardware Requests</h2>
         </div>
+        <div class="premium-table-wrapper">
+          <table class="premium-table">
+            <thead>
+              <tr>
+                <th>Candidate</th>
+                <th>Requested By</th>
+                <th>Request Date</th>
+                <th>Request Status</th>
+                <th>Justification</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${requestRowsHtml}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
-        <!-- Allocation log table -->
-        <div class="glass-panel">
-          <div class="panel-header">
-            <h2>Allocation Request History</h2>
+      <!-- Current Allocations Section -->
+      <div class="glass-panel">
+        <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center;">
+          <h2>Inventory Allocation Ledger</h2>
+          <button class="btn-primary" onclick="state.currentPage='assets'; loadView();">
+            <i data-lucide="laptop"></i> View Physical Inventory
+          </button>
+        </div>
+        <div class="premium-table-wrapper">
+          <table class="premium-table">
+            <thead>
+              <tr>
+                <th>Assignee</th>
+                <th>Model</th>
+                <th>Category</th>
+                <th>Serial Number</th>
+                <th>Status</th>
+                <th>Receipt Handshake</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${allocationRowsHtml}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Allocate Specific Serial Modal -->
+      <div class="modal-overlay" id="allocate-serial-modal-overlay">
+        <div class="modal" style="max-width:440px;">
+          <div class="modal-header">
+            <h3><i data-lucide="shield-check" style="display:inline; vertical-align:middle; margin-right:6px;"></i>Allocate Inventory Item</h3>
+            <button class="icon-btn" onclick="hideAllocateModal()"><i data-lucide="x"></i></button>
           </div>
-          <div class="premium-table-wrapper">
-            <table class="premium-table">
-              <thead>
-                <tr>
-                  <th>Assignee</th>
-                  <th>Device Model</th>
-                  <th>Serial Number</th>
-                  <th>Status</th>
-                  <th>Receipt</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${rowsHtml}
-              </tbody>
-            </table>
+          <div class="modal-body" style="display:flex; flex-direction:column; gap:16px;">
+            <input type="hidden" id="alloc-wizard-item-id" />
+            
+            <div class="form-group">
+              <label for="alloc-wizard-asset">Select Hardware from Available Inventory *</label>
+              <select id="alloc-wizard-asset" class="form-control" required>
+                <!-- Dynamically populated based on category -->
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="alloc-wizard-return">Expected Return Date (Optional)</label>
+              <input type="date" id="alloc-wizard-return" class="form-control" />
+            </div>
+
+            <div class="form-group">
+              <label for="alloc-wizard-remarks">Internal Allocation Notes</label>
+              <input type="text" id="alloc-wizard-remarks" class="form-control" placeholder="Configured developer baseline profile." />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-secondary" onclick="hideAllocateModal()">Cancel</button>
+            <button class="btn-primary" onclick="triggerSubmitAllocation()">Confirm Allocation</button>
           </div>
         </div>
       </div>
     `;
-    
+
     lucide.createIcons();
+
   } catch (err) {
-    container.innerHTML = `<div class="glass-panel"><h2>Error loading allocations</h2><p>${err.message}</p></div>`;
+    container.innerHTML = `<div class="glass-panel"><h2>Error loading requests</h2><p>${err.message}</p></div>`;
   }
 }
 
-// Allocate / Reserve action trigger
-async function triggerAllocateAsset(actionType) {
-  const employeeId = document.getElementById('alloc-employee').value;
-  const assetId = document.getElementById('alloc-asset').value;
-  const comments = document.getElementById('alloc-comments').value;
-  
-  if (!employeeId || !assetId) {
-    alert('Please select both a candidate and an available device.');
-    return;
+function toggleITRequestDetail(reqId) {
+  const row = document.getElementById(`it-details-row-${reqId}`);
+  if (row) {
+    row.style.display = row.style.display === 'none' ? 'table-row' : 'none';
   }
-  
+}
+
+async function triggerReviewItem(itemId, status) {
+  let comments = '';
+  if (status === 'Rejected') {
+    comments = prompt('Enter a mandatory rejection reason:');
+    if (comments === null) return;
+    if (!comments.trim()) {
+      showToast('Rejection reason is mandatory.', 'warning');
+      return;
+    }
+  } else {
+    comments = prompt('Enter approval comments (optional):') || 'Approved by IT.';
+  }
+
   const loader = document.getElementById('loading-overlay');
-  loader.style.opacity = '1';
-  loader.style.pointerEvents = 'auto';
-  
-  const endpoint = actionType === 'allocate' ? '/asset-service/allocateAsset' : '/asset-service/reserveAsset';
-  
+  if (loader) {
+    loader.style.opacity = '1';
+    loader.style.pointerEvents = 'auto';
+  }
+
   try {
-    await apiCall(endpoint, {
+    await apiCall('/asset-service/reviewRequestItem', {
       method: 'POST',
-      body: { employeeId, assetId, comments: comments || 'Provisioned baseline hardware package.' }
+      body: { itemId, status, comments }
     });
-    showToast(`Asset successfully ${actionType}d to candidate!`, 'success');
+
+    showToast(`Request item has been successfully ${status.toLowerCase()}!`, 'success');
     await loadView();
   } catch (err) {
+    showToast('Failed to review request item: ' + err.message, 'error');
     console.error(err);
   } finally {
-    loader.style.opacity = '0';
-    loader.style.pointerEvents = 'none';
+    if (loader) {
+      loader.style.opacity = '0';
+      loader.style.pointerEvents = 'none';
+    }
+  }
+}
+
+function showAllocateModal(itemId, categoryCode) {
+  const modal = document.getElementById('allocate-serial-modal-overlay');
+  const select = document.getElementById('alloc-wizard-asset');
+  
+  if (!modal || !select) return;
+
+  // Filter available assets globally loaded
+  const matchingAssets = (window.itAvailableAssets || []).filter(a => a.assetType_code === categoryCode);
+
+  let options = '';
+  if (matchingAssets.length === 0) {
+    options = `<option value="" disabled>No available items in category "${categoryCode}" in stock.</option>`;
+  } else {
+    options = `<option value="">— Select Available Item —</option>`;
+    matchingAssets.forEach(a => {
+      options += `<option value="${a.ID}">${a.model} (${a.serialNumber}) [Tag: ${a.assetId}]</option>`;
+    });
+  }
+
+  select.innerHTML = options;
+  document.getElementById('alloc-wizard-item-id').value = itemId;
+  modal.classList.add('show');
+}
+
+function hideAllocateModal() {
+  const modal = document.getElementById('allocate-serial-modal-overlay');
+  if (modal) modal.classList.remove('show');
+}
+
+async function triggerSubmitAllocation() {
+  const itemId = document.getElementById('alloc-wizard-item-id').value;
+  const assetId = document.getElementById('alloc-wizard-asset').value;
+  const returnDate = document.getElementById('alloc-wizard-return').value;
+  const remarks = document.getElementById('alloc-wizard-remarks').value;
+
+  if (!assetId) {
+    showToast('Please select a specific inventory hardware device.', 'error');
+    return;
+  }
+
+  const loader = document.getElementById('loading-overlay');
+  if (loader) {
+    loader.style.opacity = '1';
+    loader.style.pointerEvents = 'auto';
+  }
+  hideAllocateModal();
+
+  try {
+    await apiCall('/asset-service/allocateRequestedAsset', {
+      method: 'POST',
+      body: {
+        itemId,
+        assetId,
+        expectedReturnDate: returnDate || null,
+        remarks: remarks || 'Provisioned baseline profile.'
+      }
+    });
+
+    showToast('Asset allocated successfully from inventory.', 'success');
+    await loadView();
+  } catch (err) {
+    showToast('Failed to allocate asset: ' + err.message, 'error');
+    console.error(err);
+  } finally {
+    if (loader) {
+      loader.style.opacity = '0';
+      loader.style.pointerEvents = 'none';
+    }
+  }
+}
+
+async function triggerHandOverAsset(allocationId) {
+  const loader = document.getElementById('loading-overlay');
+  if (loader) {
+    loader.style.opacity = '1';
+    loader.style.pointerEvents = 'auto';
+  }
+
+  try {
+    await apiCall('/asset-service/handOverAsset', {
+      method: 'POST',
+      body: { allocationId }
+    });
+
+    showToast('Asset marked as handed over. Employee notified.', 'success');
+    await loadView();
+  } catch (err) {
+    showToast('Failed to complete handover: ' + err.message, 'error');
+    console.error(err);
+  } finally {
+    if (loader) {
+      loader.style.opacity = '0';
+      loader.style.pointerEvents = 'none';
+    }
   }
 }
 
@@ -461,8 +692,10 @@ async function triggerReturnAsset(allocationId) {
   if (comment === null) return;
   
   const loader = document.getElementById('loading-overlay');
-  loader.style.opacity = '1';
-  loader.style.pointerEvents = 'auto';
+  if (loader) {
+    loader.style.opacity = '1';
+    loader.style.pointerEvents = 'auto';
+  }
   
   try {
     await apiCall('/asset-service/returnAsset', {
@@ -478,7 +711,9 @@ async function triggerReturnAsset(allocationId) {
   } catch (err) {
     console.error(err);
   } finally {
-    loader.style.opacity = '0';
-    loader.style.pointerEvents = 'none';
+    if (loader) {
+      loader.style.opacity = '0';
+      loader.style.pointerEvents = 'none';
+    }
   }
 }

@@ -21,6 +21,11 @@
       "auth": {
         "impl": "./srv/custom-auth.js"
       }
+    },
+    "server": {
+      "body_parser": {
+        "limit": "20mb"
+      }
     }
   },
   "devDependencies": {

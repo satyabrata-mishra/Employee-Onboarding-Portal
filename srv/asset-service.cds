@@ -210,4 +210,101 @@ service AssetService @(path: '/asset-service') {
     comments     : String(500)
   ) returns common.ActionResult;
 
+  @restrict: [
+    {
+      grant : ['READ'],
+      to    : ['ITRole', 'HRRole', 'ManagerRole', 'CandidateRole']
+    }
+  ]
+  entity AssetTypes as projection on onboarding.AssetType;
+
+  @restrict: [
+    {
+      grant : ['READ'],
+      to    : ['ITRole', 'HRRole', 'ManagerRole', 'CandidateRole']
+    }
+  ]
+  entity AssetRequests as projection on onboarding.AssetRequest;
+
+  @restrict: [
+    {
+      grant : ['READ'],
+      to    : ['ITRole', 'HRRole', 'ManagerRole', 'CandidateRole']
+    }
+  ]
+  entity AssetRequestItems as projection on onboarding.AssetRequestItem;
+
+  @restrict: [
+    {
+      grant : ['READ'],
+      to    : ['ITRole', 'HRRole']
+    }
+  ]
+  entity AssetHistories as projection on onboarding.AssetHistory;
+
+  @restrict: [
+    {
+      grant : ['CREATE'],
+      to    : ['ManagerRole']
+    }
+  ]
+  action createAssetRequest(
+    employeeId    : UUID,
+    justification : String(500),
+    requiredDate  : Date,
+    items         : many {
+      assetType_code : String(50);
+      quantity       : Integer;
+    }
+  ) returns common.ActionResult;
+
+  @restrict: [
+    {
+      grant : ['UPDATE'],
+      to    : ['ITRole']
+    }
+  ]
+  action reviewRequestItem(
+    itemId   : UUID,
+    status   : String(30), // Approved, Rejected
+    comments : String(500)
+  ) returns common.ActionResult;
+
+  @restrict: [
+    {
+      grant : ['CREATE'],
+      to    : ['ITRole']
+    }
+  ]
+  action allocateRequestedAsset(
+    itemId             : UUID,
+    assetId            : UUID,
+    expectedReturnDate : Date,
+    remarks            : String(500)
+  ) returns common.ActionResult;
+
+  @restrict: [
+    {
+      grant : ['UPDATE'],
+      to    : ['ITRole']
+    }
+  ]
+  action handOverAsset(
+    allocationId : UUID
+  ) returns common.ActionResult;
+
+  @restrict: [
+    {
+      grant : ['UPDATE'],
+      to    : ['CandidateRole']
+    }
+  ]
+  action confirmAssetReceiptWithIssue(
+    allocationId : UUID,
+    status       : String(30), // Active, IssueReported
+    issueType    : String(50), // WrongAsset, DamagedAsset, MissingAccessories, IncorrectSerial, DefectiveHardware, Other
+    issueDetails : String(500),
+    comments     : String(500)
+  ) returns common.ActionResult;
+
 }
