@@ -11,7 +11,23 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <!-- CSS Stylesheet -->
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
+  <style>
+    .sidebar-header {
+      height: 80px !important;
+      min-height: 80px !important;
+      max-height: 80px !important;
+      padding: 0 24px !important;
+      display: flex !important;
+      align-items: center !important;
+      box-sizing: border-box !important;
+    }
+    .topbar {
+      height: 80px !important;
+      min-height: 80px !important;
+      max-height: 80px !important;
+    }
+  </style>
   
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -23,7 +39,7 @@
     
     <!-- Sidebar Navigation -->
     <aside class="sidebar">
-      <div class="sidebar-header">
+      <div class="sidebar-header" style="height: 80px; min-height: 80px; max-height: 80px; padding: 0 24px; display: flex; align-items: center; box-sizing: border-box; border-bottom: var(--glass-border);">
         <div class="logo">
           <i data-lucide="shield-check" class="logo-icon"></i>
           <span>OnboardPortal</span>
@@ -52,7 +68,7 @@
     <main class="main-layout">
       
       <!-- Topbar Header -->
-      <header class="topbar">
+      <header class="topbar" style="height: 80px; min-height: 80px; max-height: 80px; padding: 0 40px; display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; border-bottom: var(--glass-border);">
         <div class="topbar-left">
           <h1 id="page-title">Dashboard</h1>
         </div>

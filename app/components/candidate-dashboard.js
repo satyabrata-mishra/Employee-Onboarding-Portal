@@ -472,6 +472,7 @@ async function triggerDownloadDoc(documentId, fileName) {
 async function renderCandidateAssets(container) {
   try {
     const allocations = await apiCall(`/asset-service/EmployeeAssets(employeeId=${state.candidateId})`);
+    const requests = await apiCall(`/asset-service/AssetRequests?$expand=items($expand=assetType)&$orderby=requestDate desc`);
     
     let rowsHtml = '';
     if (allocations.length === 0) {
@@ -518,28 +519,96 @@ async function renderCandidateAssets(container) {
       });
     }
 
+    let requestsHtml = '';
+    if (requests.length === 0) {
+      requestsHtml = `<div class="notif-empty" style="padding: 20px; text-align: center; color: var(--text-muted);">No hardware requests in progress.</div>`;
+    } else {
+      requests.forEach(req => {
+        let statusBadge = 'low';
+        if (req.status === 'Submitted') statusBadge = 'info';
+        else if (req.status === 'Approved' || req.status === 'Active') statusBadge = 'success';
+        else if (req.status === 'Rejected') statusBadge = 'high';
+        else if (req.status === 'Employee Confirmation Pending') statusBadge = 'medium';
+
+        let itemsListHtml = '';
+        if (req.items && req.items.length > 0) {
+          req.items.forEach(item => {
+            let itemStatusBadge = 'low';
+            if (item.status === 'Pending') itemStatusBadge = 'info';
+            else if (item.status === 'Approved' || item.status === 'Confirmed') itemStatusBadge = 'success';
+            else if (item.status === 'Rejected') itemStatusBadge = 'high';
+            else if (item.status === 'Handed Over') itemStatusBadge = 'medium';
+
+            itemsListHtml += `
+              <div style="display:flex; justify-content:space-between; align-items:center; padding: 8px 12px; background: rgba(255,255,255,0.03); border-radius: 6px; margin-bottom: 6px; border: 1px solid rgba(255,255,255,0.05);">
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span style="font-weight:600; font-size:0.85rem; color: var(--text-color);">${item.assetType?.name || item.assetType_code}</span>
+                  <span style="color:var(--text-muted); font-size:0.75rem;">(Qty: ${item.quantity})</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span class="badge badge-${itemStatusBadge}" style="font-size:0.7rem;">${item.status}</span>
+                  ${item.remarks ? `<span style="font-size:0.75rem; color:var(--text-muted); font-style:italic;">"${item.remarks}"</span>` : ''}
+                </div>
+              </div>
+            `;
+          });
+        }
+
+        requestsHtml += `
+          <div class="glass-panel" style="margin-bottom: 16px; padding: 16px; border: 1px solid rgba(255,255,255,0.08);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:10px;">
+              <div>
+                <span style="font-size:0.75rem; color:var(--text-muted);">Request ID: <code>${req.ID.substring(0, 8)}</code></span>
+                <span style="margin-left: 12px; font-size:0.75rem; color:var(--text-muted);">Requested: ${req.requestDate ? new Date(req.requestDate).toLocaleDateString() : 'N/A'}</span>
+              </div>
+              <span class="badge badge-${statusBadge}" style="font-size:0.75rem; font-weight:600;">Request: ${req.status}</span>
+            </div>
+            ${req.justification ? `<p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:12px; font-style:italic;">Justification: "${req.justification}"</p>` : ''}
+            <div>
+              <h4 style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.5px; color:var(--text-muted); margin-bottom:8px;">Requested Items</h4>
+              ${itemsListHtml}
+            </div>
+          </div>
+        `;
+      });
+    }
+
     container.innerHTML = `
-      <div class="glass-panel">
-        <div class="panel-header">
-          <h2>My Assigned Hardware</h2>
-          <p style="color:var(--text-muted); font-size:0.8rem;">Confirm receipt once you have physical possession of the devices, or report any issues to IT.</p>
+      <div style="display:flex; flex-direction:column; gap:24px;">
+        <!-- 1. Assigned Hardware Panel -->
+        <div class="glass-panel">
+          <div class="panel-header">
+            <h2>My Assigned Hardware</h2>
+            <p style="color:var(--text-muted); font-size:0.8rem;">Confirm receipt once you have physical possession of the devices, or report any issues to IT.</p>
+          </div>
+          <div class="premium-table-wrapper">
+            <table class="premium-table">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Category</th>
+                  <th>Serial Number</th>
+                  <th>Allocation Status</th>
+                  <th>Date Assigned</th>
+                  <th>Receipt Handshake</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml}
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div class="premium-table-wrapper">
-          <table class="premium-table">
-            <thead>
-              <tr>
-                <th>Model</th>
-                <th>Category</th>
-                <th>Serial Number</th>
-                <th>Allocation Status</th>
-                <th>Date Assigned</th>
-                <th>Receipt Handshake</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rowsHtml}
-            </tbody>
-          </table>
+
+        <!-- 2. Hardware Requests Panel -->
+        <div class="glass-panel">
+          <div class="panel-header">
+            <h2>My Hardware Requests</h2>
+            <p style="color:var(--text-muted); font-size:0.8rem;">Track updates on equipment requested for you by your manager.</p>
+          </div>
+          <div style="margin-top:16px;">
+            ${requestsHtml}
+          </div>
         </div>
       </div>
 

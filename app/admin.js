@@ -177,6 +177,13 @@ function renderEmployeeTable(list) {
   const tbody = document.getElementById('employees-list-body');
   tbody.innerHTML = '';
   
+  // Set count badge
+  const badge = document.getElementById('employee-count-badge');
+  if (badge) {
+    const total = (state.employees && state.employees.length) || list.length;
+    badge.textContent = `(Showing ${list.length} of ${total})`;
+  }
+  
   if (list.length === 0) {
     tbody.innerHTML = `
       <tr>
@@ -195,53 +202,25 @@ function renderEmployeeTable(list) {
   list.forEach(emp => {
     const deptName = state.departments.find(d => d.ID === emp.department_ID)?.name || 'None';
     
-    // Status Badge styling
-    let statusClass = 'medium';
-    if (emp.status === 'Active') statusClass = 'success';
-    if (emp.status === 'Inactive') statusClass = 'high';
-    if (emp.status === 'Onboarding') statusClass = 'low';
-    
-    // Password display logic based on isFirstLogin flag
-    let passwordCellHtml = '';
-    if (emp.isFirstLogin === true || emp.isFirstLogin === 1 || emp.isFirstLogin === 'true') {
-      const defaultPassword = `${emp.employeeId}@${emp.lastName}`;
-      passwordCellHtml = `
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <span class="password-text" style="font-family: monospace; font-size: 0.85rem;" data-password="${defaultPassword}">••••••••</span>
-          <button class="icon-btn" onclick="togglePasswordView(this)" style="padding: 4px;" title="View Default Password">
-            <i data-lucide="eye" style="width: 14px; height: 14px;"></i>
-          </button>
-        </div>
-      `;
-    } else {
-      passwordCellHtml = `
-        <span style="color: var(--success); font-size: 0.8rem; font-weight: 500; display: inline-flex; align-items: center; gap: 4px;">
-          <i data-lucide="shield-check" style="width: 14px; height: 14px; stroke: var(--success);"></i> Changed
-        </span>
-      `;
-    }
-    
     const tr = document.createElement('tr');
     tr.innerHTML = `
-      <td>
-        <div style="display: flex; align-items: center; gap: 12px;">
-          <div class="avatar" style="background-color: var(--primary-glow); color: var(--primary); font-weight: bold; width: 36px; height: 36px;">
+      <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+        <div style="display: flex; align-items: center; gap: 12px; overflow: hidden;">
+          <div class="avatar" style="background-color: var(--primary-glow); color: var(--primary); font-weight: bold; width: 36px; height: 36px; flex-shrink: 0;">
             ${(emp.firstName || 'E')[0]}
           </div>
-          <div>
-            <div style="font-weight: 600; color: var(--text-main);">${emp.firstName} ${emp.lastName}</div>
-            <span style="font-size: 0.75rem; color: var(--text-muted);">${emp.userId || 'No User ID'}</span>
+          <div style="overflow: hidden;">
+            <div style="font-weight: 600; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${emp.firstName} ${emp.lastName}</div>
+            <span style="font-size: 0.75rem; color: var(--text-muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${emp.userId || 'No User ID'}</span>
           </div>
         </div>
       </td>
-      <td><code>${emp.employeeId}</code></td>
-      <td>${emp.email}</td>
-      <td><span class="user-role-badge">${emp.role}</span></td>
-      <td>${deptName}</td>
-      <td>${passwordCellHtml}</td>
-      <td><span class="badge badge-${statusClass}">${emp.status}</span></td>
-      <td style="text-align: right;">
-        <div style="display: inline-flex; gap: 8px;">
+      <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><code>${emp.employeeId}</code></td>
+      <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${emp.email}">${emp.email}</td>
+      <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><span class="user-role-badge">${emp.role}</span></td>
+      <td style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${deptName}</td>
+      <td style="text-align: right; overflow: visible; white-space: nowrap;">
+        <div style="display: inline-flex; gap: 8px; justify-content: flex-end; align-items: center;">
           <button class="icon-btn" onclick="viewEmployeeDetails('${emp.ID}')" title="View Details">
             <i data-lucide="eye"></i>
           </button>

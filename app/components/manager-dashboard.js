@@ -355,7 +355,7 @@ async function renderManagerAssets(container) {
           <tr id="details-row-${req.ID}" style="display:none; background:rgba(255,255,255,0.02);">
             <td colspan="6" style="padding: 16px; border-left: 3px solid var(--primary);">
               <div style="display:flex; flex-direction:column; gap:10px;">
-                <h4 style="margin:0;font-size:0.85rem;color:var(--text-bright);">Detailed Asset Breakdown:</h4>
+                <h4 style="margin:0;font-size:0.85rem;color:var(--text-main);">Detailed Asset Breakdown:</h4>
                 <div class="premium-table-wrapper" style="margin-top:8px; border:none;">
                   <table class="premium-nested-table" style="margin:0;">
                     <thead>

@@ -1,4 +1,6 @@
 code,name,level,description,active,sortOrder
-DEV,Associate Developer,L1,Entry level developer,true,1
+DEV,Developer,L1,Entry level developer,true,1
 SDEV,Senior Developer,L2,Experienced developer,true,2
-MGR,Project Manager,L3,Team lead and manager,true,3
+MGR,Manager,L3,Team lead and manager,true,3
+HR,HR,L2,Human Resources Specialist,true,4
+IT,IT,L2,IT Support Specialist,true,5

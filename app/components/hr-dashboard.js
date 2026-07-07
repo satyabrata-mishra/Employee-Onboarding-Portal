@@ -294,7 +294,7 @@ async function renderHRCandidates(container) {
             </div>
             <div class="form-group">
               <label for="c-email">Email Address *</label>
-              <input type="email" id="c-email" class="form-control" placeholder="alice@portal.local" required />
+              <input type="email" id="c-email" class="form-control" placeholder="alice@nexus360.com" required />
             </div>
             <div class="form-group">
               <label for="c-phone">Phone Number</label>
@@ -305,11 +305,13 @@ async function renderHRCandidates(container) {
               <input type="date" id="c-date" class="form-control" required />
             </div>
             <div class="form-group">
-              <label for="c-role">Designation Code</label>
+              <label for="c-role">Designation / Target Role</label>
               <select id="c-role" class="form-control">
                 <option value="DEV">Associate Developer</option>
                 <option value="SDEV">Senior Developer</option>
                 <option value="MGR">Project Manager</option>
+                <option value="HR">HR Specialist</option>
+                <option value="IT">IT Support</option>
               </select>
             </div>
             <div class="form-group">

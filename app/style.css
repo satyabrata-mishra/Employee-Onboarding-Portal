@@ -113,6 +113,10 @@ body {
 
 .sidebar {
   width: 260px;
+  min-width: 260px;
+  max-width: 260px;
+  flex-shrink: 0;
+  flex-grow: 0;
   background-color: var(--bg-sidebar);
   border-right: var(--glass-border);
   display: flex;
@@ -125,7 +129,13 @@ body {
 }
 
 .sidebar-header {
-  padding: 24px;
+  height: 80px;
+  min-height: 80px;
+  max-height: 80px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
   border-bottom: var(--glass-border);
 }
 
@@ -165,6 +175,8 @@ body {
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
+  padding-left: 13px; /* Account for the 3px border to prevent layout shifting */
+  border-left: 3px solid transparent;
   color: var(--text-muted);
   text-decoration: none;
   font-weight: 500;
@@ -181,7 +193,6 @@ body {
 .sidebar-nav li.active a {
   background: linear-gradient(90deg, var(--primary-glow) 0%, transparent 100%);
   border-left: 3px solid var(--primary);
-  padding-left: 13px;
   color: var(--primary);
 }
 
@@ -245,6 +256,8 @@ body {
 
 .topbar {
   height: 80px;
+  min-height: 80px;
+  max-height: 80px;
   padding: 0 40px;
   background-color: var(--bg-glass);
   backdrop-filter: var(--backdrop-blur);
@@ -1035,6 +1048,8 @@ body {
   }
   .sidebar {
     width: 80px;
+    min-width: 80px;
+    max-width: 80px;
   }
   .sidebar .logo span,
   .sidebar .sidebar-nav span,
@@ -1045,6 +1060,7 @@ body {
   .sidebar .sidebar-nav a {
     justify-content: center;
     padding: 12px;
+    border-left: none;
   }
 }
 
@@ -1102,15 +1118,21 @@ body {
   background-color: rgba(255, 255, 255, 0.04) !important;
   padding: 10px 14px;
   font-weight: 600;
-  color: var(--text-bright);
+  color: var(--text-main);
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 .premium-nested-table td {
   padding: 10px 14px;
   background-color: transparent !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.02);
-  color: var(--text-bright);
+  color: var(--text-main);
 }
 .premium-nested-table tr:hover td {
   background-color: rgba(255, 255, 255, 0.02) !important;
+}
+
+/* Global Select Options Fix */
+select option {
+  background-color: var(--bg-sidebar) !important;
+  color: var(--text-main) !important;
 }

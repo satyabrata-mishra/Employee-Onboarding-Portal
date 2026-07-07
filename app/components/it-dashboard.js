@@ -91,6 +91,13 @@ async function renderITAssets(container) {
   try {
     const assets = await apiCall('/asset-service/Assets');
     
+    // Dynamic categories list
+    const categories = [...new Set(assets.map(a => a.assetType_code).filter(Boolean))].sort();
+    let catOptions = `<option value="">— All Categories —</option>`;
+    categories.forEach(cat => {
+      catOptions += `<option value="${cat}">${cat}</option>`;
+    });
+
     let rowsHtml = '';
     assets.forEach(asset => {
       let statusBadge = 'low';
@@ -117,7 +124,7 @@ async function renderITAssets(container) {
       }
 
       rowsHtml += `
-        <tr>
+        <tr data-model="${asset.model || ''}" data-category="${asset.assetType_code || ''}" data-serial="${asset.serialNumber || ''}" data-asset-id="${asset.assetId || ''}" data-status="${asset.status || ''}">
           <td><strong>${asset.model}</strong></td>
           <td><span class="badge badge-low">${asset.assetType_code}</span></td>
           <td><code>${asset.serialNumber}</code></td>
@@ -130,12 +137,32 @@ async function renderITAssets(container) {
 
     container.innerHTML = `
       <div class="glass-panel">
-        <div class="panel-header">
-          <h2>Asset Inventory</h2>
+        <div class="panel-header" style="margin-bottom:12px;">
+          <h2>Asset Inventory <span id="asset-count-badge" style="font-size: 0.8rem; font-weight: 500; color: var(--text-muted); margin-left: 8px;">(Showing ${assets.length} of ${assets.length})</span></h2>
           <button class="btn-primary" onclick="showCreateAssetModal()">
             <i data-lucide="plus"></i> Register New Asset
           </button>
         </div>
+
+        <!-- Sleek Search & Filters Bar -->
+        <div style="display:flex; gap:12px; margin-bottom:20px; flex-wrap:wrap; background:rgba(255,255,255,0.02); padding:12px; border-radius:8px; border:1px solid rgba(255,255,255,0.05);">
+          <div style="flex:2; min-width:240px; display:flex; align-items:center; background:rgba(255,255,255,0.05); padding:0 12px; border-radius:6px; border:1px solid rgba(255,255,255,0.08);">
+            <i data-lucide="search" style="width:16px; height:16px; color:var(--text-muted); margin-right:8px;"></i>
+            <input type="text" id="asset-search" placeholder="Search by model, serial, or asset ID..." style="background:transparent; border:none; color:var(--text-main); width:100%; height:36px; outline:none; font-size:0.875rem;" oninput="applyAssetFilters()" />
+          </div>
+          <select id="asset-filter-category" class="form-control" style="flex:1; min-width:150px; height:38px; background:var(--bg-input); border-color:var(--glass-border); color:var(--text-main);" onchange="applyAssetFilters()">
+            ${catOptions}
+          </select>
+          <select id="asset-filter-status" class="form-control" style="flex:1; min-width:120px; height:38px; background:var(--bg-input); border-color:var(--glass-border); color:var(--text-main);" onchange="applyAssetFilters()">
+            <option value="">— All Statuses —</option>
+            <option value="Available">Available</option>
+            <option value="Allocated">Allocated</option>
+            <option value="Reserved">Reserved</option>
+            <option value="Repair">Repair</option>
+            <option value="Lost">Lost</option>
+          </select>
+        </div>
+
         <div class="premium-table-wrapper">
           <table class="premium-table">
             <thead>
@@ -148,7 +175,7 @@ async function renderITAssets(container) {
                 <th>Actions</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody id="asset-inventory-table-body">
               ${rowsHtml}
             </tbody>
           </table>
@@ -173,6 +200,12 @@ async function renderITAssets(container) {
                 <option value="LAPTOP">Laptop Computer</option>
                 <option value="MONITOR">External Monitor</option>
                 <option value="ACCESS_CARD">Access Badge</option>
+                <option value="SIM">SIM Card</option>
+                <option value="MOBILE">Mobile Phone</option>
+                <option value="KEYBOARD">Keyboard</option>
+                <option value="MOUSE">Mouse</option>
+                <option value="HEADSET">Headset</option>
+                <option value="DOCK">Docking Station</option>
               </select>
             </div>
             <div class="form-group">
@@ -205,6 +238,45 @@ async function renderITAssets(container) {
     container.innerHTML = `<div class="glass-panel"><h2>Error loading assets</h2><p>${err.message}</p></div>`;
   }
 }
+
+// Client-Side In-Memory Filters for Asset Inventory
+function applyAssetFilters() {
+  const query = (document.getElementById('asset-search')?.value || '').toLowerCase().trim();
+  const category = document.getElementById('asset-filter-category')?.value || '';
+  const status = document.getElementById('asset-filter-status')?.value || '';
+
+  const tbody = document.getElementById('asset-inventory-table-body');
+  if (!tbody) return;
+
+  const rows = tbody.querySelectorAll('tr');
+  let visibleCount = 0;
+  rows.forEach(row => {
+    const model = (row.getAttribute('data-model') || '').toLowerCase();
+    const cat = row.getAttribute('data-category') || '';
+    const serial = (row.getAttribute('data-serial') || '').toLowerCase();
+    const assetId = (row.getAttribute('data-asset-id') || '').toLowerCase();
+    const stat = row.getAttribute('data-status') || '';
+
+    const matchesQuery = !query || model.includes(query) || serial.includes(query) || assetId.includes(query);
+    const matchesCategory = !category || cat === category;
+    const matchesStatus = !status || stat === status;
+
+    if (matchesQuery && matchesCategory && matchesStatus) {
+      row.style.display = '';
+      visibleCount++;
+    } else {
+      row.style.display = 'none';
+    }
+  });
+
+  const badge = document.getElementById('asset-count-badge');
+  if (badge) {
+    badge.textContent = `(Showing ${visibleCount} of ${rows.length})`;
+  }
+}
+
+// Bind to window for HTML accessibility
+window.applyAssetFilters = applyAssetFilters;
 
 // Modal Toggle Handlers
 function showCreateAssetModal() {
@@ -345,10 +417,10 @@ async function renderITAllocations(container) {
               </button>
             </td>
           </tr>
-          <tr id="it-details-row-${req.ID}" style="display:none; background:rgba(255,255,255,0.015);">
+          <tr id="it-details-row-${req.ID}" style="display:none; background:var(--panel-bg-subtle);">
             <td colspan="6" style="padding: 16px; border-left: 3px solid var(--primary);">
               <div style="display:flex; flex-direction:column; gap:10px;">
-                <h4 style="margin:0;font-size:0.85rem;color:var(--text-bright);">Requested Items Breakdown:</h4>
+                <h4 style="margin:0;font-size:0.85rem;color:var(--text-main);">Requested Items Breakdown:</h4>
                 <div class="premium-table-wrapper" style="margin-top:8px; border:none;">
                   <table class="premium-nested-table" style="margin:0;">
                     <thead>
@@ -421,7 +493,7 @@ async function renderITAllocations(container) {
         let actionBtn = '';
         if (alloc.status === 'Reserved') {
           actionBtn = `
-            <button class="btn-primary" style="padding: 4px 8px; font-size: 0.7rem; background:var(--warning); color:var(--text-bright); border:none;" onclick="triggerHandOverAsset('${alloc.ID}')">
+            <button class="btn-primary" style="padding: 4px 8px; font-size: 0.7rem; background:var(--warning); color:var(--text-inverse); border:none;" onclick="triggerHandOverAsset('${alloc.ID}')">
               Mark Handed Over
             </button>
           `;

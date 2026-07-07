@@ -11,7 +11,23 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
   <!-- CSS Stylesheets -->
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
+  <style>
+    .sidebar-header {
+      height: 80px !important;
+      min-height: 80px !important;
+      max-height: 80px !important;
+      padding: 0 24px !important;
+      display: flex !important;
+      align-items: center !important;
+      box-sizing: border-box !important;
+    }
+    .topbar {
+      height: 80px !important;
+      min-height: 80px !important;
+      max-height: 80px !important;
+    }
+  </style>
   
   <!-- Lucide Icons CDN -->
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -23,7 +39,7 @@
     
     <!-- Sidebar Navigation -->
     <aside class="sidebar">
-      <div class="sidebar-header">
+      <div class="sidebar-header" style="height: 80px; min-height: 80px; max-height: 80px; padding: 0 24px; display: flex; align-items: center; box-sizing: border-box; border-bottom: var(--glass-border);">
         <div class="logo">
           <i data-lucide="shield-alert" class="logo-icon" style="color: var(--primary);"></i>
           <span>AdminConsole</span>
@@ -56,7 +72,7 @@
     <main class="main-layout">
       
       <!-- Topbar -->
-      <header class="topbar">
+      <header class="topbar" style="height: 80px; min-height: 80px; max-height: 80px; padding: 0 40px; display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; border-bottom: var(--glass-border);">
         <div class="topbar-left">
           <h1 id="page-title">Employee Management</h1>
         </div>
@@ -122,19 +138,22 @@
         </div>
 
         <!-- Employee Listing Panel -->
-        <div class="glass-panel" style="padding: 0;">
-          <div class="premium-table-wrapper">
-            <table class="premium-table" id="employees-table">
+        <div class="glass-panel" style="padding: 20px 24px 0 24px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h2 style="font-size: 1.1rem; font-weight: 600; margin: 0; color: var(--text-main);">
+              Employee Directory <span id="employee-count-badge" style="font-size: 0.8rem; font-weight: 500; color: var(--text-muted); margin-left: 8px;">(Showing 0 of 0)</span>
+            </h2>
+          </div>
+          <div class="premium-table-wrapper" style="margin-top: 0;">
+            <table class="premium-table" id="employees-table" style="table-layout: fixed; width: 100%;">
               <thead>
                 <tr>
-                  <th>Employee</th>
-                  <th>Employee ID</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Department</th>
-                  <th>Default Password</th>
-                  <th>Status</th>
-                  <th style="text-align: right;">Actions</th>
+                  <th style="width: 25%;">Employee</th>
+                  <th style="width: 12%;">Employee ID</th>
+                  <th style="width: 23%;">Email</th>
+                  <th style="width: 10%;">Role</th>
+                  <th style="width: 15%;">Department</th>
+                  <th style="width: 15%; text-align: right;">Actions</th>
                 </tr>
               </thead>
               <tbody id="employees-list-body">
@@ -172,7 +191,7 @@
 
           <div class="form-group">
             <label for="emp-email">Email Address *</label>
-            <input type="email" id="emp-email" class="form-control" required placeholder="hr@portal.local" />
+            <input type="email" id="emp-email" class="form-control" required placeholder="hr@nexus360.com" />
           </div>
 
           <div class="form-group">

@@ -112,13 +112,14 @@ module.exports = cds.service.impl(async function () {
     return new Date();
   }
 
-  async function sendNotification(tx, recipientId, title, message, type, relatedEntity, relatedEntityId) {
+  async function sendNotification(tx, recipientId, recipientRole, title, message, type, relatedEntity, relatedEntityId) {
     try {
       const activeTx = tx || cds.db;
       await activeTx.run(
         INSERT.into(Notification).entries({
           ID: cds.utils.uuid(),
-          recipientId,
+          recipientId: recipientId || '',
+          recipientRole: recipientRole || '',
           title,
           message,
           type: type || 'Asset',
@@ -692,6 +693,13 @@ module.exports = cds.service.impl(async function () {
         .from(AssetAllocation)
         .where({ employee_ID: employeeId })
         .orderBy('allocationDate desc')
+        .columns(alloc => {
+          alloc('*');
+          alloc.asset(a => {
+            a('*');
+            a.assetType('*');
+          });
+        })
     );
   });
 
@@ -884,6 +892,57 @@ module.exports = cds.service.impl(async function () {
       );
     }
 
+    // Notify Manager and IT Team that the candidate has confirmed receipt
+    try {
+      const employee = await tx.run(SELECT.one.from(Employee).where({ ID: allocation.employee_ID }));
+      const employeeName = employee ? `${employee.firstName} ${employee.lastName}` : 'Candidate';
+
+      let modelName = 'Device';
+      if (allocation.asset_ID) {
+        const asset = await tx.run(SELECT.one.from(Asset).where({ ID: allocation.asset_ID }));
+        if (asset) modelName = asset.model || 'Device';
+      }
+
+      let manager = null;
+      if (allocation.requestItem_ID) {
+        const item = await tx.run(SELECT.one.from(AssetRequestItem).where({ ID: allocation.requestItem_ID }));
+        if (item && item.request_ID) {
+          const parentReq = await tx.run(SELECT.one.from(AssetRequest).where({ ID: item.request_ID }));
+          if (parentReq && parentReq.requestedBy_ID) {
+            manager = await tx.run(SELECT.one.from(Employee).where({ ID: parentReq.requestedBy_ID }));
+          }
+        }
+      } else if (employee && employee.manager_ID) {
+        manager = await tx.run(SELECT.one.from(Employee).where({ ID: employee.manager_ID }));
+      }
+
+      if (manager && manager.userId) {
+        await sendNotification(
+          tx,
+          manager.userId,
+          '',
+          'Asset Received by Candidate',
+          `Employee ${employeeName} has confirmed receipt of their allocated ${modelName}.`,
+          'Asset',
+          'AssetAllocation',
+          allocationId
+        );
+      }
+
+      await sendNotification(
+        tx,
+        '',
+        'ITRole',
+        'Asset Received by Candidate',
+        `Employee ${employeeName} has confirmed receipt of their allocated ${modelName}.`,
+        'Asset',
+        'AssetAllocation',
+        allocationId
+      );
+    } catch (err) {
+      LOG.warn('Failed to notify Manager and IT of receipt confirmation:', err.message);
+    }
+
     return {
       success: true,
       message: 'Asset receipt confirmed successfully.',
@@ -942,13 +1001,28 @@ module.exports = cds.service.impl(async function () {
     // Notify IT Team
     await sendNotification(
       tx,
-      '', // broadcast to IT
+      '', // recipientId
+      'ITRole', // recipientRole
       'New Asset Request Submitted',
       `Manager ${manager.firstName} ${manager.lastName} has submitted an asset request for ${employee.firstName} ${employee.lastName}.`,
       'Asset',
       'AssetRequest',
       requestId
     );
+
+    // Notify Candidate
+    if (employee && employee.userId) {
+      await sendNotification(
+        tx,
+        employee.userId, // recipientId (candidate's username)
+        '', // recipientRole
+        'Asset Request Submitted',
+        `Your manager ${manager.firstName} ${manager.lastName} has submitted an asset request for your onboarding.`,
+        'Asset',
+        'AssetRequest',
+        requestId
+      );
+    }
 
     return {
       success: true,
@@ -1010,8 +1084,24 @@ module.exports = cds.service.impl(async function () {
       await sendNotification(
         tx,
         manager.userId,
+        '', // recipientRole
         `Asset Request Item Reviewed: ${status}`,
         `Your request for category "${item.assetType_code}" has been ${status.toLowerCase()} by IT. Comments: ${comments || 'None'}`,
+        'Asset',
+        'AssetRequest',
+        parentRequest.ID
+      );
+    }
+
+    // Notify Candidate
+    const candidate = await tx.run(SELECT.one.from(Employee).where({ ID: parentRequest.employee_ID }));
+    if (candidate && candidate.userId) {
+      await sendNotification(
+        tx,
+        candidate.userId,
+        '', // recipientRole
+        `Asset Request Updated by IT: ${status}`,
+        `Your requested asset of type "${item.assetType_code}" has been ${status.toLowerCase()} by the IT team. Comments: ${comments || 'None'}`,
         'Asset',
         'AssetRequest',
         parentRequest.ID
@@ -1163,6 +1253,7 @@ module.exports = cds.service.impl(async function () {
       await sendNotification(
         tx,
         employee.userId,
+        '', // recipientRole
         'Asset Pending Your Confirmation',
         'Your allocated device has been marked as handed over. Please confirm receipt in the My Assets dashboard.',
         'Asset',
@@ -1244,6 +1335,57 @@ module.exports = cds.service.impl(async function () {
           );
         }
       }
+
+      // Notify Manager and IT Team that the candidate has confirmed receipt
+      try {
+        const employee = await tx.run(SELECT.one.from(Employee).where({ ID: allocation.employee_ID }));
+        const employeeName = employee ? `${employee.firstName} ${employee.lastName}` : 'Candidate';
+
+        let modelName = 'Device';
+        if (allocation.asset_ID) {
+          const asset = await tx.run(SELECT.one.from(Asset).where({ ID: allocation.asset_ID }));
+          if (asset) modelName = asset.model || 'Device';
+        }
+
+        let manager = null;
+        if (allocation.requestItem_ID) {
+          const item = await tx.run(SELECT.one.from(AssetRequestItem).where({ ID: allocation.requestItem_ID }));
+          if (item && item.request_ID) {
+            const parentReq = await tx.run(SELECT.one.from(AssetRequest).where({ ID: item.request_ID }));
+            if (parentReq && parentReq.requestedBy_ID) {
+              manager = await tx.run(SELECT.one.from(Employee).where({ ID: parentReq.requestedBy_ID }));
+            }
+          }
+        } else if (employee && employee.manager_ID) {
+          manager = await tx.run(SELECT.one.from(Employee).where({ ID: employee.manager_ID }));
+        }
+
+        if (manager && manager.userId) {
+          await sendNotification(
+            tx,
+            manager.userId,
+            '', // recipientRole
+            'Asset Received by Candidate',
+            `Employee ${employeeName} has confirmed receipt of their allocated ${modelName}.`,
+            'Asset',
+            'AssetAllocation',
+            allocationId
+          );
+        }
+
+        await sendNotification(
+          tx,
+          '',
+          'ITRole', // recipientRole
+          'Asset Received by Candidate',
+          `Employee ${employeeName} has confirmed receipt of their allocated ${modelName}.`,
+          'Asset',
+          'AssetAllocation',
+          allocationId
+        );
+      } catch (err) {
+        LOG.warn('Failed to notify Manager and IT of receipt confirmation in issue handler:', err.message);
+      }
     } else {
       // Issue reported!
       if (!issueType) return req.reject(400, 'Issue Type is required when reporting an issue.');
@@ -1300,7 +1442,8 @@ module.exports = cds.service.impl(async function () {
       // Notify IT Team
       await sendNotification(
         tx,
-        '', // broadcast to IT
+        '', // recipientId
+        'ITRole', // recipientRole
         'Asset Issue Reported by Employee',
         `Employee ${employeeName} reported a "${issueType}" issue with their allocated device. A follow-up support task has been created.`,
         'Asset',
