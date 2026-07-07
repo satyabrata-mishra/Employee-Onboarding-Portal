@@ -17,16 +17,37 @@ function verifyPassword(password, storedPassword) {
 }
 
 module.exports = cds.service.impl(async function () {
-  const { Employees } = this.entities;
+  const { Employees, Notification } = this.entities;
 
   const LOG = cds.log('employee-service');
+
+  async function sendNotification(tx, recipientId, title, message, type, relatedEntity, relatedEntityId) {
+    try {
+      const activeTx = tx || cds.db;
+      await activeTx.run(
+        INSERT.into(Notification).entries({
+          ID: cds.utils.uuid(),
+          recipientId: recipientId || '',
+          title,
+          message,
+          type: type || 'Onboarding',
+          priority: 'High',
+          status: 'Unread',
+          relatedEntity: relatedEntity || 'OnboardingProcess',
+          relatedEntityId: relatedEntityId || '',
+          createdAt: new Date()
+        })
+      );
+    } catch (err) {
+      LOG.warn('Failed to send notification:', err.message);
+    }
+  }
 
   const ROLE_NAMES = [
     'CandidateRole',
     'HRRole',
     'ManagerRole',
-    'ITRole',
-    'AuditorRole'
+    'ITRole'
   ];
 
   /**
@@ -137,8 +158,7 @@ module.exports = cds.service.impl(async function () {
         hr: 'HR',
         manager: 'Manager',
         it: 'IT',
-        candidate: 'Candidate',
-        auditor: 'Auditor'
+        candidate: 'Candidate'
       };
       if (mockRoles[userIdLower]) {
         employee = {
@@ -182,18 +202,17 @@ module.exports = cds.service.impl(async function () {
       data.userId = `${first}${last}`;
     }
 
+    // Automatically generate company email address
+    const numericPart = (data.employeeId || '').replace(/[^0-9]/g, '');
+    const cleanFirst = (data.firstName || '').toLowerCase().replace(/\s+/g, '');
+    const cleanLast = (data.lastName || '').toLowerCase().replace(/\s+/g, '');
+    const firstLetterOfLast = cleanLast.charAt(0);
+    data.email = `${cleanFirst}${firstLetterOfLast}.${numericPart}@nexus360.com`;
+
     // Generate deterministic default password: EmployeeID@LastName
     const defaultPassword = `${data.employeeId}@${data.lastName || 'Portal'}`;
     data.password = hashPassword(defaultPassword);
     data.isFirstLogin = true;
-
-    if (data.email) {
-      data.email = normalizeEmail(data.email);
-    }
-
-    if (!isValidEmail(data.email)) {
-      return req.reject(400, 'Please provide a valid email address.');
-    }
 
     // Automatically set status to Created for structured onboarding lifecycle
     if (!data.status || data.status === 'Draft') {
@@ -365,8 +384,7 @@ module.exports = cds.service.impl(async function () {
         hr: 'HR',
         manager: 'Manager',
         it: 'IT',
-        candidate: 'Candidate',
-        auditor: 'Auditor'
+        candidate: 'Candidate'
       };
       if (mockRoles[userIdLower]) {
         return {
@@ -407,8 +425,7 @@ module.exports = cds.service.impl(async function () {
         hr: 'HR',
         manager: 'Manager',
         it: 'IT',
-        candidate: 'Candidate',
-        auditor: 'Auditor'
+        candidate: 'Candidate'
       };
       if (mockRoles[idLower]) {
         if (password.toLowerCase() !== idLower) {
@@ -516,6 +533,27 @@ module.exports = cds.service.impl(async function () {
 
     if (!employee) {
       return req.reject(404, 'No employee profile found for the current user.');
+    }
+
+    const tx = cds.tx(req);
+    if (employee.department_ID) {
+      employee.department = await tx.run(SELECT.one.from('onboarding.Department').where({ ID: employee.department_ID }));
+    }
+    if (employee.designation_code) {
+      employee.designation = await tx.run(SELECT.one.from('onboarding.Designation').where({ code: employee.designation_code }));
+    }
+    if (employee.location_code) {
+      employee.location = await tx.run(SELECT.one.from('onboarding.Location').where({ code: employee.location_code }));
+    }
+    employee.address = await tx.run(SELECT.one.from('onboarding.Address').where({ employee_ID: employee.ID }));
+    if (employee.address && employee.address.country_code) {
+      employee.address.country = await tx.run(SELECT.one.from('onboarding.Country').where({ code: employee.address.country_code }));
+    }
+    if (employee.manager_ID) {
+      employee.manager = await tx.run(SELECT.one.from('onboarding.Employee').where({ ID: employee.manager_ID }));
+    }
+    if (employee.assignedHR_ID) {
+      employee.assignedHR = await tx.run(SELECT.one.from('onboarding.Employee').where({ ID: employee.assignedHR_ID }));
     }
 
     return employee;
@@ -721,7 +759,26 @@ module.exports = cds.service.impl(async function () {
     // Dynamic future notification trigger stub
     try {
       LOG.info(`Notification Trigger: Manager Assigned - Employee: ${employeeId}, Manager: ${managerId}`);
-    } catch (e) {}
+      const userInfo = getCurrentUserInfo(req);
+      const actor = await tx.run(SELECT.one.from(Employees).where({ userId: userInfo.userId }));
+      const actorName = actor ? `${actor.firstName} ${actor.lastName}` : (userInfo.name || userInfo.userId);
+      const actorRole = actor ? actor.role : 'HR';
+      const managerName = `${manager.firstName} ${manager.lastName}`;
+      const msg = `${actorName} (${actorRole}) has changed your reporting manager. Your new reporting manager is ${managerName}.`;
+      if (employee.userId) {
+        await sendNotification(
+          tx,
+          employee.userId,
+          'Reporting Manager Updated',
+          msg,
+          'Onboarding',
+          'Employee',
+          employee.ID
+        );
+      }
+    } catch (e) {
+      LOG.warn('Failed to send manager assigned notification:', e.message);
+    }
 
     return {
       success: true,

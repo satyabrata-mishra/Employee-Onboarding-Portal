@@ -137,9 +137,7 @@ module.exports = cds.service.impl(async function () {
       return 'CandidateRole';
     }
 
-    if (hasRole(req, 'AuditorRole')) {
-      return 'AuditorRole';
-    }
+
 
     return '';
   }

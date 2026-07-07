@@ -148,7 +148,7 @@ function setupTheme() {
 function setupLogoutButton() {
   const logoutBtn = document.getElementById('logout-btn');
   if (logoutBtn) {
-    logoutBtn.addEventListener('click', handleLogout);
+    logoutBtn.addEventListener('click', () => handleLogout(true));
   }
 }
 
@@ -229,9 +229,9 @@ function renderLoginForm(container) {
   container.innerHTML = `
     <div class="glass-panel" style="max-width: 400px; width: 100%; padding: 40px; box-shadow: var(--shadow-lg); margin: 20px; box-sizing: border-box;">
       <div style="text-align: center; margin-bottom: 30px;">
-        <i data-lucide="shield-check" style="width: 48px; height: 48px; color: var(--primary); margin-bottom: 12px; display: inline-block;"></i>
-        <h2 style="font-family: var(--font-heading); font-weight: 700; font-size: 1.8rem; margin-bottom: 6px; color: var(--text-main);">OnboardPortal</h2>
-        <p style="color: var(--text-muted); font-size: 0.85rem;">Employee & Onboarding Console</p>
+        <i data-lucide="layers" style="width: 48px; height: 48px; color: var(--primary); margin-bottom: 12px; display: inline-block;"></i>
+        <h2 style="font-family: var(--font-heading); font-weight: 700; font-size: 1.8rem; margin-bottom: 6px; color: var(--text-main);">Nexus360</h2>
+        <p style="color: var(--text-muted); font-size: 0.85rem;">Employee Onboarding & Asset Portal</p>
       </div>
       
       <form id="login-form" onsubmit="handleLoginSubmit(event)">
@@ -314,7 +314,48 @@ async function handleLoginSubmit(event) {
 }
 
 // Log out user
-function handleLogout() {
+function handleLogout(isUserAction = false) {
+  if (isUserAction) {
+    const modal = document.getElementById('logout-confirm-modal');
+    if (modal) {
+      modal.style.display = 'flex';
+      setTimeout(() => {
+        modal.style.opacity = '1';
+        modal.style.pointerEvents = 'auto';
+        modal.querySelector('.modal').style.transform = 'scale(1)';
+      }, 10);
+
+      // Event listener wrappers to clean up
+      const onConfirm = () => {
+        cleanup();
+        performLogout();
+      };
+      
+      const onCancel = () => {
+        cleanup();
+      };
+      
+      const cleanup = () => {
+        modal.style.opacity = '0';
+        modal.style.pointerEvents = 'none';
+        modal.querySelector('.modal').style.transform = 'scale(0.9)';
+        setTimeout(() => {
+          modal.style.display = 'none';
+        }, 250);
+        document.getElementById('logout-proceed-btn').removeEventListener('click', onConfirm);
+        document.getElementById('logout-cancel-btn').removeEventListener('click', onCancel);
+      };
+
+      document.getElementById('logout-proceed-btn').addEventListener('click', onConfirm);
+      document.getElementById('logout-cancel-btn').addEventListener('click', onCancel);
+      return;
+    }
+  }
+
+  performLogout();
+}
+
+function performLogout() {
   sessionStorage.removeItem('onboard_auth_token');
   sessionStorage.removeItem('onboard_active_role');
   sessionStorage.removeItem('onboard_user_profile');
@@ -406,6 +447,41 @@ async function loadView() {
   
   lucide.createIcons();
 }
+
+// Global Refresh Handler
+async function triggerRefresh() {
+  const loader = document.getElementById('loading-overlay');
+  if (loader) {
+    loader.style.opacity = '1';
+    loader.style.pointerEvents = 'auto';
+  }
+
+  const refreshBtn = document.getElementById('refresh-btn');
+  if (refreshBtn) {
+    refreshBtn.classList.add('spinning');
+  }
+
+  try {
+    if (state.userProfile) {
+      await refreshNotifications();
+    }
+    await loadView();
+    showToast('Page content refreshed successfully', 'success');
+  } catch (err) {
+    showToast('Failed to refresh content: ' + err.message, 'error');
+  } finally {
+    setTimeout(() => {
+      if (loader) {
+        loader.style.opacity = '0';
+        loader.style.pointerEvents = 'none';
+      }
+      if (refreshBtn) {
+        refreshBtn.classList.remove('spinning');
+      }
+    }, 500); // brief delay for visual satisfaction
+  }
+}
+window.triggerRefresh = triggerRefresh;
 
 // Notifications Panel Handler
 function setupNotifications() {
@@ -600,3 +676,164 @@ async function handleChangePasswordSubmit(event) {
 }
 
 window.handleChangePasswordSubmit = handleChangePasswordSubmit;
+
+// ==========================================================================
+// Shared Dashboard Utility Helpers
+// ==========================================================================
+
+// Greeting Helper
+function getGreeting() {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good Morning';
+  if (hour < 18) return 'Good Afternoon';
+  return 'Good Evening';
+}
+window.getGreeting = getGreeting;
+
+// Dashboard Common Components Renderers
+function renderAnnouncementSection(role) {
+  let announcements = [];
+  if (role === 'candidate') {
+    announcements = [
+      { title: 'Welcome to Nexus360!', desc: 'Make sure to complete your profile tasks and submit mandatory documents this week.' },
+      { title: 'IT Provision Notice', desc: 'Hardware allocations are processed once Manager approval is completed.' }
+    ];
+  } else if (role === 'hr') {
+    announcements = [
+      { title: 'Q3 Onboarding Targets', desc: 'Please ensure all pending document reviews are completed within 48 hours.' },
+      { title: 'System Maintenance', desc: 'HR database sync will occur this Sunday at 2 AM EST.' }
+    ];
+  } else if (role === 'manager') {
+    announcements = [
+      { title: 'Asset Request Policy', desc: 'Managers are required to justify high-tier hardware configurations before submission.' },
+      { title: 'New Onboarding Cohort', desc: 'Five new engineers are joining next Monday. Assign mentors today.' }
+    ];
+  } else if (role === 'it') {
+    announcements = [
+      { title: 'Inventory Reconciliation', desc: 'Physical count of available devices must match current database state by Friday.' },
+      { title: 'Repair Backlog', desc: 'Expedite maintenance on devices flagged under repair status.' }
+    ];
+  } else {
+    // Admin
+    announcements = [
+      { title: 'Security Advisory', desc: 'Review active dev user identities and credentials logs weekly.' },
+      { title: 'Database Backup', desc: 'Manual system snapshots should be scheduled prior to next schema migration.' }
+    ];
+  }
+
+  let html = `
+    <div class="glass-panel" style="margin-bottom: 24px;">
+      <div class="panel-header" style="margin-bottom: 16px;">
+        <h2><i data-lucide="megaphone" style="display:inline; margin-right:8px; width: 18px; height: 18px; color: var(--warning);"></i> Role Announcements</h2>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:12px;">
+  `;
+
+  announcements.forEach(ann => {
+    html += `
+      <div class="announcement-card">
+        <h4><i data-lucide="info" style="width: 14px; height: 14px; display: inline-block; vertical-align: middle;"></i> ${ann.title}</h4>
+        <p style="font-size:0.78rem; color:var(--text-muted); line-height: 1.4;">${ann.desc}</p>
+      </div>
+    `;
+  });
+
+  html += `</div></div>`;
+  return html;
+}
+window.renderAnnouncementSection = renderAnnouncementSection;
+
+function renderNotificationsPanel(notifications) {
+  let listHtml = '';
+  if (!notifications || notifications.length === 0) {
+    listHtml = '<p style="color:var(--text-muted); font-size:0.82rem; text-align:center; padding: 20px;">No recent alerts or notifications.</p>';
+  } else {
+    listHtml = '<div style="display:flex; flex-direction:column; gap:10px;">';
+    notifications.slice(0, 5).forEach(n => {
+      const isUnread = n.status === 'Unread';
+      const borderStyle = isUnread ? 'border-left: 3px solid var(--primary); padding-left: 8px;' : '';
+      listHtml += `
+        <div style="font-size: 0.8rem; border-bottom: 1px solid rgba(255,255,255,0.04); padding-bottom: 8px; ${borderStyle}">
+          <div style="display:flex; justify-content:space-between; margin-bottom: 2px;">
+            <strong style="color: var(--text-main); font-weight: 600;">${n.title}</strong>
+            <span style="font-size:0.7rem; color:var(--text-muted);">${new Date(n.createdAt).toLocaleDateString()}</span>
+          </div>
+          <p style="color:var(--text-muted); font-size:0.78rem; line-height: 1.3;">${n.message}</p>
+        </div>
+      `;
+    });
+    listHtml += '</div>';
+  }
+
+  return `
+    <div class="glass-panel" style="margin-bottom: 24px;">
+      <div class="panel-header" style="margin-bottom: 16px;">
+        <h2><i data-lucide="bell" style="display:inline; margin-right:8px; width: 18px; height: 18px; color: var(--primary);"></i> Recent Alerts</h2>
+      </div>
+      ${listHtml}
+    </div>
+  `;
+}
+window.renderNotificationsPanel = renderNotificationsPanel;
+
+function renderActivityTimeline(notifications) {
+  let timelineItems = '';
+  
+  if (!notifications || notifications.length === 0) {
+    timelineItems = '<p style="color:var(--text-muted); font-size:0.82rem; text-align:center; padding: 20px;">No recent activities logged.</p>';
+  } else {
+    timelineItems = '<div class="timeline">';
+    notifications.slice(0, 5).forEach((n, idx) => {
+      let badgeType = 'info';
+      if (n.title.toLowerCase().includes('approve') || n.title.toLowerCase().includes('verif') || n.title.toLowerCase().includes('confirm')) {
+        badgeType = 'success';
+      } else if (n.title.toLowerCase().includes('reject') || n.title.toLowerCase().includes('fail') || n.title.toLowerCase().includes('issue')) {
+        badgeType = 'error';
+      } else if (n.title.toLowerCase().includes('assign') || n.title.toLowerCase().includes('request') || n.title.toLowerCase().includes('need')) {
+        badgeType = 'warning';
+      }
+      
+      timelineItems += `
+        <div class="timeline-item ${badgeType}">
+          <div class="timeline-header">
+            <span>${n.type || 'Activity'}</span>
+            <span>${new Date(n.createdAt).toLocaleTimeString()}</span>
+          </div>
+          <div class="timeline-body">
+            <strong>${n.title}:</strong> ${n.message}
+          </div>
+        </div>
+      `;
+    });
+    timelineItems += '</div>';
+  }
+
+  return `
+    <div class="glass-panel" style="margin-bottom: 24px;">
+      <div class="panel-header" style="margin-bottom: 16px;">
+        <h2><i data-lucide="activity" style="display:inline; margin-right:8px; width: 18px; height: 18px; color: var(--success);"></i> Activity Timeline</h2>
+      </div>
+      ${timelineItems}
+    </div>
+  `;
+}
+window.renderActivityTimeline = renderActivityTimeline;
+
+function renderDashboardSkeleton() {
+  return `
+    <div class="greeting-banner skeleton" style="height: 100px; width: 100%; border-radius: var(--radius-lg); margin-bottom: 24px;"></div>
+    <div class="grid-3" style="margin-bottom: 24px;">
+      <div class="glass-panel skeleton" style="height: 120px;"></div>
+      <div class="glass-panel skeleton" style="height: 120px;"></div>
+      <div class="glass-panel skeleton" style="height: 120px;"></div>
+    </div>
+    <div class="dashboard-grid-layout">
+      <div class="glass-panel skeleton" style="height: 400px; width: 100%;"></div>
+      <div style="display: flex; flex-direction: column; gap: 24px; width: 100%;">
+        <div class="glass-panel skeleton" style="height: 180px;"></div>
+        <div class="glass-panel skeleton" style="height: 180px;"></div>
+      </div>
+    </div>
+  `;
+}
+window.renderDashboardSkeleton = renderDashboardSkeleton;

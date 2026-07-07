@@ -17,7 +17,7 @@ service AuditLogService @(path: '/audit-log-service') {
   @restrict: [
     {
       grant : ['READ'],
-      to    : ['HRRole', 'AuditorRole']
+      to    : ['HRRole']
     }
   ]
   entity AuditLogs as projection on onboarding.AuditLog;
@@ -33,7 +33,7 @@ service AuditLogService @(path: '/audit-log-service') {
   @restrict: [
     {
       grant : ['READ'],
-      to    : ['HRRole', 'AuditorRole']
+      to    : ['HRRole']
     }
   ]
   function AuditLogsByEntity(
@@ -55,7 +55,7 @@ service AuditLogService @(path: '/audit-log-service') {
   @restrict: [
     {
       grant : ['READ'],
-      to    : ['HRRole', 'AuditorRole']
+      to    : ['HRRole']
     }
   ]
   function EmployeeAuditHistory(

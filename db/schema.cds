@@ -67,6 +67,10 @@ entity Document : cuid, AuditFields {
   mimeType             : String(100);
 
   content              : LargeBinary;
+  storagePath          : String(1000);
+  version              : Integer default 1;
+  isLatest             : Boolean default true;
+  fileSize             : Integer;
 
   documentType         : Association to DocumentType;
   classification       : String(50);

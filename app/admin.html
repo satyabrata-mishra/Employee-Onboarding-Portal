@@ -10,8 +10,10 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   
-  <!-- CSS Stylesheets -->
-  <link rel="stylesheet" href="style.css?v=2">
+  <title>Standalone Admin Console - Nexus360</title>
+  
+  <link rel="stylesheet" href="style.css?v=1.1" />
+  
   <style>
     .sidebar-header {
       height: 80px !important;
@@ -41,15 +43,21 @@
     <aside class="sidebar">
       <div class="sidebar-header" style="height: 80px; min-height: 80px; max-height: 80px; padding: 0 24px; display: flex; align-items: center; box-sizing: border-box; border-bottom: var(--glass-border);">
         <div class="logo">
-          <i data-lucide="shield-alert" class="logo-icon" style="color: var(--primary);"></i>
-          <span>AdminConsole</span>
+          <i data-lucide="layers" class="logo-icon" style="color: var(--primary);"></i>
+          <span>Nexus360 Admin</span>
         </div>
       </div>
       
       <nav class="sidebar-nav">
         <ul id="nav-list">
-          <li class="active">
-            <a href="#">
+          <li class="active" id="nav-dashboard">
+            <a href="#" onclick="switchAdminTab('dashboard')">
+              <i data-lucide="layout-dashboard"></i>
+              <span>Dashboard</span>
+            </a>
+          </li>
+          <li id="nav-directory">
+            <a href="#" onclick="switchAdminTab('directory')">
               <i data-lucide="users"></i>
               <span>Employee Directory</span>
             </a>
@@ -77,6 +85,11 @@
           <h1 id="page-title">Employee Management</h1>
         </div>
         <div class="topbar-right" style="gap: 16px;">
+          <!-- Refresh Button -->
+          <button class="icon-btn" id="refresh-btn" title="Refresh Data" onclick="triggerRefresh()">
+            <i data-lucide="refresh-cw"></i>
+          </button>
+
           <!-- Theme Toggle -->
           <button class="icon-btn" id="theme-toggle-btn" title="Toggle Theme">
             <i data-lucide="sun" class="sun-icon"></i>
@@ -92,74 +105,82 @@
       <!-- Viewport -->
       <section class="content-viewport">
         
-        <!-- Filters & Search Toolbar -->
-        <div class="glass-panel" style="margin-bottom: 24px; padding: 20px;">
-          <div class="grid-4" style="gap: 16px; align-items: flex-end;">
-            
-            <div class="form-group" style="margin-bottom: 0;">
-              <label for="search-input">Search Employee</label>
-              <div style="position: relative;">
-                <input type="text" id="search-input" class="form-control" placeholder="Search ID, Name, Email..." style="width: 100%; padding-left: 36px;" />
-                <i data-lucide="search" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-muted);"></i>
-              </div>
-            </div>
-
-            <div class="form-group" style="margin-bottom: 0;">
-              <label for="filter-dept">Department</label>
-              <select id="filter-dept" class="form-control">
-                <option value="">All Departments</option>
-                <!-- Dynamically populated -->
-              </select>
-            </div>
-
-            <div class="form-group" style="margin-bottom: 0;">
-              <label for="filter-role">Candidate Role</label>
-              <select id="filter-role" class="form-control">
-                <option value="">All Roles</option>
-                <option value="Candidate">Candidate</option>
-                <option value="HR">HR</option>
-                <option value="Manager">Manager</option>
-                <option value="IT">IT</option>
-              </select>
-            </div>
-
-            <div class="form-group" style="margin-bottom: 0;">
-              <label for="filter-status">Employee Status</label>
-              <select id="filter-status" class="form-control">
-                <option value="">All Statuses</option>
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
-                <option value="Onboarding">Onboarding</option>
-                <option value="Draft">Draft</option>
-              </select>
-            </div>
-
-          </div>
+        <!-- Admin Dashboard View Container -->
+        <div id="dashboard-view">
+          <!-- Dynamic dashboard will be rendered here -->
         </div>
 
-        <!-- Employee Listing Panel -->
-        <div class="glass-panel" style="padding: 20px 24px 0 24px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-            <h2 style="font-size: 1.1rem; font-weight: 600; margin: 0; color: var(--text-main);">
-              Employee Directory <span id="employee-count-badge" style="font-size: 0.8rem; font-weight: 500; color: var(--text-muted); margin-left: 8px;">(Showing 0 of 0)</span>
-            </h2>
+        <!-- Directory View Container -->
+        <div id="directory-view" style="display: none;">
+          <!-- Filters & Search Toolbar -->
+          <div class="glass-panel" style="margin-bottom: 24px; padding: 20px;">
+            <div class="grid-4" style="gap: 16px; align-items: flex-end;">
+              
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="search-input">Search Employee</label>
+                <div style="position: relative;">
+                  <input type="text" id="search-input" class="form-control" placeholder="Search ID, Name, Email..." style="width: 100%; padding-left: 36px;" />
+                  <i data-lucide="search" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--text-muted);"></i>
+                </div>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="filter-dept">Department</label>
+                <select id="filter-dept" class="form-control">
+                  <option value="">All Departments</option>
+                  <!-- Dynamically populated -->
+                </select>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="filter-role">Candidate Role</label>
+                <select id="filter-role" class="form-control">
+                  <option value="">All Roles</option>
+                  <option value="Candidate">Candidate</option>
+                  <option value="HR">HR</option>
+                  <option value="Manager">Manager</option>
+                  <option value="IT">IT</option>
+                </select>
+              </div>
+
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="filter-status">Employee Status</label>
+                <select id="filter-status" class="form-control">
+                  <option value="">All Statuses</option>
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
+                  <option value="Onboarding">Onboarding</option>
+                  <option value="Draft">Draft</option>
+                </select>
+              </div>
+
+            </div>
           </div>
-          <div class="premium-table-wrapper" style="margin-top: 0;">
-            <table class="premium-table" id="employees-table" style="table-layout: fixed; width: 100%;">
-              <thead>
-                <tr>
-                  <th style="width: 25%;">Employee</th>
-                  <th style="width: 12%;">Employee ID</th>
-                  <th style="width: 23%;">Email</th>
-                  <th style="width: 10%;">Role</th>
-                  <th style="width: 15%;">Department</th>
-                  <th style="width: 15%; text-align: right;">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="employees-list-body">
-                <!-- Dynamically populated -->
-              </tbody>
-            </table>
+
+          <!-- Employee Listing Panel -->
+          <div class="glass-panel" style="padding: 20px 24px 0 24px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+              <h2 style="font-size: 1.1rem; font-weight: 600; margin: 0; color: var(--text-main);">
+                Employee Directory <span id="employee-count-badge" style="font-size: 0.8rem; font-weight: 500; color: var(--text-muted); margin-left: 8px;">(Showing 0 of 0)</span>
+              </h2>
+            </div>
+            <div class="premium-table-wrapper" style="margin-top: 0;">
+              <table class="premium-table" id="employees-table" style="table-layout: fixed; width: 100%;">
+                <thead>
+                  <tr>
+                    <th style="width: 25%;">Employee</th>
+                    <th style="width: 12%;">Employee ID</th>
+                    <th style="width: 23%;">Email</th>
+                    <th style="width: 10%;">Role</th>
+                    <th style="width: 15%;">Department</th>
+                    <th style="width: 15%; text-align: right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="employees-list-body">
+                  <!-- Dynamically populated -->
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
 
@@ -190,13 +211,18 @@
           </div>
 
           <div class="form-group">
-            <label for="emp-email">Email Address *</label>
-            <input type="email" id="emp-email" class="form-control" required placeholder="hr@nexus360.com" />
-          </div>
-
-          <div class="form-group">
             <label for="emp-phone">Phone Number</label>
-            <input type="text" id="emp-phone" class="form-control" placeholder="1234567890" />
+            <div style="display: flex; gap: 8px;">
+              <select id="emp-phone-code" class="form-control" style="width: 100px; flex-shrink: 0;">
+                <option value="+91">🇮🇳 +91</option>
+                <option value="+1">🇺🇸 +1</option>
+                <option value="+44">🇬🇧 +44</option>
+                <option value="+49">🇩🇪 +49</option>
+                <option value="+65">🇸🇬 +65</option>
+                <option value="+61">🇦🇺 +61</option>
+              </select>
+              <input type="text" id="emp-phone" class="form-control" placeholder="1234567890" style="flex-grow: 1;" />
+            </div>
           </div>
 
           <div class="form-group">
@@ -241,10 +267,24 @@
           </div>
 
           <div class="form-group">
-            <label for="emp-location">Location</label>
-            <select id="emp-location" class="form-control">
-              <option value="">None</option>
-              <!-- Dynamically populated -->
+            <label for="emp-country">Country *</label>
+            <select id="emp-country" class="form-control" required>
+              <option value="">Select Country</option>
+              <option value="India">🇮🇳 India</option>
+              <option value="United States">🇺🇸 United States</option>
+              <option value="United Kingdom">🇬🇧 United Kingdom</option>
+              <option value="Germany">🇩🇪 Germany</option>
+              <option value="Singapore">🇸🇬 Singapore</option>
+              <option value="Australia">🇦🇺 Australia</option>
+              <option value="Canada">🇨🇦 Canada</option>
+              <option value="Global">Global</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="emp-location">City / Office Location *</label>
+            <select id="emp-location" class="form-control" required>
+              <option value="">Select City / Office</option>
             </select>
           </div>
 
@@ -260,11 +300,10 @@
   </div>
 
   <!-- View Employee Details Modal -->
-  <div class="modal-overlay" id="employee-details-modal-overlay">
+  <div class="modal-overlay" id="employee-details-modal-overlay" onclick="if(event.target === this) hideEmployeeDetailsModal()">
     <div class="modal" style="max-width: 500px;">
       <div class="modal-header">
         <h3 class="modal-title" id="details-modal-title">Employee Details</h3>
-        <button class="close-btn" onclick="hideEmployeeDetailsModal()">&times;</button>
       </div>
       <div class="modal-body" id="employee-details-content">
         <!-- Dynamically populated -->

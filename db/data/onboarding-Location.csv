@@ -1,4 +1,20 @@
 code,name,city,state,country,active,sortOrder
 HYD,Hyderabad Office,Hyderabad,Telangana,India,true,1
 BLR,Bengaluru Office,Bengaluru,Karnataka,India,true,2
-REMOTE,Work From Home,Remote,Remote,Global,true,3
+PUN,Pune Office,Pune,Maharashtra,India,true,3
+MAA,Chennai Office,Chennai,Tamil Nadu,India,true,4
+BOM,Mumbai Office,Mumbai,Maharashtra,India,true,5
+DEL,Delhi Office,Delhi,Delhi,India,true,6
+CCU,Kolkata Office,Kolkata,West Bengal,India,true,7
+NYC,New York Office,New York,New York,United States,true,8
+AUS,Austin Office,Austin,Texas,United States,true,9
+SEA,Seattle Office,Seattle,Washington,United States,true,10
+SFO,San Francisco Office,San Francisco,California,United States,true,11
+LON,London Office,London,London,United Kingdom,true,12
+MAN,Manchester Office,Manchester,Lancashire,United Kingdom,true,13
+BER,Berlin Office,Berlin,Berlin,Germany,true,14
+MUC,Munich Office,Munich,Bavaria,Germany,true,15
+SGP,Singapore Office,Singapore,Singapore,Singapore,true,16
+SYD,Sydney Office,Sydney,New South Wales,Australia,true,17
+TOR,Toronto Office,Toronto,Ontario,Canada,true,18
+REMOTE,Work From Home,Remote,Remote,Global,true,19

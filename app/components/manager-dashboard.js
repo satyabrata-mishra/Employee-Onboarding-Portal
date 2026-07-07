@@ -4,13 +4,60 @@
 
 // 1. Manager Dashboard View
 async function renderManagerDashboard(container) {
+  container.innerHTML = renderDashboardSkeleton();
+  
   try {
-    const stats = await apiCall('/dashboard-service/ManagerDashboard()');
+    const [stats, notifications] = await Promise.all([
+      apiCall('/dashboard-service/ManagerDashboard()'),
+      apiCall('/notification-service/MyNotifications()')
+    ]);
+    
+    const greeting = getGreeting();
+    const mgrName = state.userProfile?.name || 'Line Manager';
     
     container.innerHTML = `
-      <div class="grid-2">
+      <!-- Greeting Banner -->
+      <div class="greeting-banner">
+        <div>
+          <h1>${greeting}, ${mgrName}!</h1>
+          <p>Manager Work Center. Manage your team allocations, approve workflow requests, and guide onboarding candidates.</p>
+        </div>
+        <div style="font-size: 2.5rem;">👔</div>
+      </div>
+
+      <!-- Quick Actions Grid Section -->
+      <div class="glass-panel" style="margin-bottom: 24px;">
+        <div class="panel-header" style="margin-bottom: 16px;">
+          <h2><i data-lucide="zap" style="display:inline; margin-right:8px; width: 18px; height: 18px; color: var(--primary);"></i> Manager Shortcuts</h2>
+        </div>
+        <div class="quick-actions-grid">
+          <div class="quick-action-btn" onclick="state.currentPage='assets'; loadView();">
+            <i data-lucide="laptop"></i>
+            <span>Request Assets</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='team'; loadView();">
+            <i data-lucide="users"></i>
+            <span>View Team</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='assets'; loadView();">
+            <i data-lucide="clipboard-list"></i>
+            <span>View Asset Requests</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='approvals'; loadView();">
+            <i data-lucide="check-square"></i>
+            <span>Track Approvals</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='ai-assistant'; loadView();">
+            <i data-lucide="bot"></i>
+            <span>AI Recruiter</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Statistics Grid -->
+      <div class="grid-4" style="margin-bottom: 24px;">
         <!-- Team Size Card -->
-        <div class="glass-panel stat-card">
+        <div class="glass-panel stat-card" onclick="state.currentPage='team'; loadView();" style="cursor:pointer;">
           <div class="stat-icon" style="background-color: rgba(99, 102, 241, 0.15)">
             <i data-lucide="users"></i>
           </div>
@@ -27,46 +74,61 @@ async function renderManagerDashboard(container) {
           </div>
           <div class="stat-info">
             <span class="stat-num">${stats.pendingApprovals}</span>
-            <span class="stat-label">Pending Approval Forms</span>
+            <span class="stat-label">Pending Forms</span>
           </div>
         </div>
-      </div>
 
-      <div class="grid-2">
         <!-- Onboarding in Team -->
-        <div class="glass-panel stat-card">
+        <div class="glass-panel stat-card" onclick="state.currentPage='team'; loadView();" style="cursor:pointer;">
           <div class="stat-icon" style="background-color: rgba(245, 158, 11, 0.15); color: var(--warning);">
             <i data-lucide="compass"></i>
           </div>
           <div class="stat-info">
             <span class="stat-num">${stats.onboardingInTeam}</span>
-            <span class="stat-label">Team Members in Onboarding</span>
+            <span class="stat-label">In Onboarding</span>
           </div>
         </div>
 
         <!-- Approvals this month -->
-        <div class="glass-panel stat-card">
+        <div class="glass-panel stat-card" onclick="state.currentPage='approvals'; loadView();" style="cursor:pointer;">
           <div class="stat-icon" style="background-color: rgba(16, 185, 129, 0.15); color: var(--success);">
             <i data-lucide="file-check"></i>
           </div>
           <div class="stat-info">
             <span class="stat-num">${stats.approvedThisMonth}</span>
-            <span class="stat-label">Approvals Done This Month</span>
+            <span class="stat-label">Approved Month</span>
           </div>
         </div>
       </div>
 
-      <!-- Quick Tips Panel -->
-      <div class="glass-panel">
-        <div class="panel-header">
-          <h2>Manager Work Center</h2>
+      <!-- Dashboard Layout Grid -->
+      <div class="dashboard-grid-layout">
+        
+        <!-- Left: Manager Overview -->
+        <div class="glass-panel" style="padding: 24px;">
+          <div class="panel-header" style="border-bottom: var(--glass-border); padding-bottom: 12px; margin-bottom: 16px;">
+            <h2>Team Resource Overview</h2>
+          </div>
+          <p style="color:var(--text-muted); font-size:0.875rem; margin-bottom: 20px; line-height: 1.5;">
+            Use this panel to oversee tasks assigned to your direct reports, request hardware configurations for team members, or leverage the diagnostic capabilities of the AI Recruiter to check profile details and skills match.
+          </p>
+          <div style="display:flex; gap:12px;">
+            <button class="btn-primary" onclick="state.currentPage='approvals'; loadView();">
+              <i data-lucide="clipboard-list"></i> Manage Pending approvals
+            </button>
+            <button class="btn-primary" style="background:var(--bg-hover); color:var(--text-main); border:var(--glass-border);" onclick="state.currentPage='team'; loadView();">
+              <i data-lucide="users"></i> View Team Status
+            </button>
+          </div>
         </div>
-        <p style="color:var(--text-muted); font-size:0.875rem; margin-bottom: 20px;">
-          Use the navigation panel to check pending items in your approval workflow, view direct reports' onboarding status, or use the integrated AI Assistant to review skills and match resumes.
-        </p>
-        <button class="btn-primary" onclick="state.currentPage='approvals'; loadView();">
-          <i data-lucide="clipboard-list"></i> Go to Approvals
-        </button>
+
+        <!-- Right: Alerts, Timeline, Announcements -->
+        <div style="display:flex; flex-direction:column; gap:24px;">
+          ${renderActivityTimeline(notifications)}
+          ${renderNotificationsPanel(notifications)}
+          ${renderAnnouncementSection('manager')}
+        </div>
+
       </div>
     `;
     

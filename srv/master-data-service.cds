@@ -18,8 +18,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   entity Departments   as projection on onboarding.Department;
@@ -42,8 +41,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   entity DocumentTypes as projection on onboarding.DocumentType;
@@ -67,8 +65,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   entity AssetTypes    as projection on onboarding.AssetType;
@@ -91,8 +88,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   entity Designations  as projection on onboarding.Designation;
@@ -114,8 +110,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   entity Locations     as projection on onboarding.Location;
@@ -136,8 +131,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   entity Countries     as projection on onboarding.Country;
@@ -156,8 +150,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   function ActiveDepartments()   returns many Departments;
@@ -174,8 +167,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   function ActiveDocumentTypes() returns many DocumentTypes;
@@ -192,8 +184,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   function ActiveAssetTypes()    returns many AssetTypes;
@@ -210,8 +201,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   function ActiveDesignations()  returns many Designations;
@@ -228,8 +218,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   function ActiveLocations()     returns many Locations;
@@ -246,8 +235,7 @@ service MasterDataService @(path: '/master-data-service') {
       'CandidateRole',
       'HRRole',
       'ManagerRole',
-      'ITRole',
-      'AuditorRole'
+      'ITRole'
     ]
   }]
   function ActiveCountries()     returns many Countries;

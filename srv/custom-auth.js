@@ -29,7 +29,6 @@ module.exports = function custom_auth(options) {
               else if (roleVal === 'Manager') roles = ['ManagerRole'];
               else if (roleVal === 'IT') roles = ['ITRole'];
               else if (roleVal === 'Candidate') roles = ['CandidateRole'];
-              else if (roleVal === 'Auditor') roles = ['AuditorRole'];
               
               if (roles.length > 0) {
                 req.user = new cds.User({
@@ -53,7 +52,6 @@ module.exports = function custom_auth(options) {
         else if (userLower === 'manager') roles = ['ManagerRole'];
         else if (userLower === 'it') roles = ['ITRole'];
         else if (userLower === 'candidate') roles = ['CandidateRole'];
-        else if (userLower === 'auditor') roles = ['AuditorRole'];
         
         if (roles.length > 0) {
           req.user = new cds.User({

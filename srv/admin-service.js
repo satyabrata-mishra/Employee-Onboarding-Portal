@@ -22,6 +22,13 @@ module.exports = cds.service.impl(async function () {
       const last = (data.lastName || '').replace(/\s+/g, '').toLowerCase();
       data.userId = `${first}${last}`;
     }
+    // Automatically generate company email address
+    const numericPart = (data.employeeId || '').replace(/[^0-9]/g, '');
+    const cleanFirst = (data.firstName || '').toLowerCase().replace(/\s+/g, '');
+    const cleanLast = (data.lastName || '').toLowerCase().replace(/\s+/g, '');
+    const firstLetterOfLast = cleanLast.charAt(0);
+    data.email = `${cleanFirst}${firstLetterOfLast}.${numericPart}@nexus360.com`;
+
     // Generate deterministic default password: EmployeeID@LastName
     const defaultPassword = `${data.employeeId}@${data.lastName || 'Portal'}`;
     data.password = hashPassword(defaultPassword);

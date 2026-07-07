@@ -223,10 +223,34 @@ module.exports = cds.service.impl(async function () {
     }
   }
 
+  async function getActorDetails(req, tx) {
+    try {
+      const activeTx = tx || cds.db;
+      const userId = req.user?.id || 'system';
+      const actor = await activeTx.run(SELECT.one.from('onboarding.Employee').where({ userId }));
+      if (actor) {
+        return {
+          name: `${actor.firstName || ''} ${actor.lastName || ''}`.trim(),
+          role: actor.role || 'System'
+        };
+      }
+      return {
+        name: req.user?.attr?.name || userId,
+        role: 'System'
+      };
+    } catch (e) {
+      return {
+        name: req.user?.id || 'System',
+        role: 'System'
+      };
+    }
+  }
+
   /**
    * Build a human-readable document request result object.
    */
-  function buildRequestResult(docReq, employee) {
+  function buildRequestResult(docReq, employee, hrMap) {
+    const requestedByName = hrMap && docReq.requestedBy ? hrMap[docReq.requestedBy] : docReq.requestedBy;
     return {
       ID: docReq.ID,
       employeeId: docReq.employee_ID,
@@ -239,10 +263,24 @@ module.exports = cds.service.impl(async function () {
       dueDate: docReq.dueDate,
       remarks: docReq.remarks || '',
       status: docReq.status,
-      requestedBy: docReq.requestedBy,
+      requestedBy: requestedByName || 'HR',
       createdAt: docReq.createdAt,
       documentId: docReq.documentId || null
     };
+  }
+
+  async function resolveHRNames(tx, requests) {
+    const hrMap = {};
+    const uniqueUserIds = [...new Set(requests.map(r => r.requestedBy).filter(Boolean))];
+    if (uniqueUserIds.length > 0) {
+      const hrs = await tx.run(
+        SELECT.from(Employee).where({ userId: uniqueUserIds })
+      );
+      hrs.forEach(h => {
+        hrMap[h.userId] = `${h.firstName || ''} ${h.lastName || ''}`.trim();
+      });
+    }
+    return hrMap;
   }
 
   /* ------------------------------------------------------------------
@@ -343,6 +381,28 @@ module.exports = cds.service.impl(async function () {
     req.query.where({ employee_ID: employee.ID });
   });
 
+  this.after('READ', 'DocumentRequests', async (results, req) => {
+    if (!results) return;
+    const tx = cds.tx(req);
+    const requests = Array.isArray(results) ? results : [results];
+
+    const uniqueUserIds = [...new Set(requests.map(r => r.requestedBy).filter(Boolean))];
+    if (uniqueUserIds.length > 0) {
+      const hrs = await tx.run(
+        SELECT.from(Employee).where({ userId: uniqueUserIds })
+      );
+      const hrMap = {};
+      hrs.forEach(h => {
+        hrMap[h.userId] = `${h.firstName || ''} ${h.lastName || ''}`.trim();
+      });
+      requests.forEach(r => {
+        if (r.requestedBy && hrMap[r.requestedBy]) {
+          r.requestedBy = hrMap[r.requestedBy];
+        }
+      });
+    }
+  });
+
   /* ------------------------------------------------------------------
    * MyDocuments()
    * ------------------------------------------------------------------ */
@@ -371,7 +431,8 @@ module.exports = cds.service.impl(async function () {
         .orderBy('createdAt desc')
     );
 
-    return requests.map(r => buildRequestResult(r, employee));
+    const hrMap = await resolveHRNames(tx, requests);
+    return requests.map(r => buildRequestResult(r, employee, hrMap));
   });
 
   /* ------------------------------------------------------------------
@@ -407,7 +468,8 @@ module.exports = cds.service.impl(async function () {
         .orderBy('createdAt desc')
     );
 
-    return requests.map(r => buildRequestResult(r, employee));
+    const hrMap = await resolveHRNames(tx, requests);
+    return requests.map(r => buildRequestResult(r, employee, hrMap));
   });
 
   /* ------------------------------------------------------------------
@@ -457,12 +519,13 @@ module.exports = cds.service.impl(async function () {
     } catch (e) {}
 
     // Notify the candidate
+    const actor = await getActorDetails(req, tx);
     const dueDateStr = dueDate ? ` Due by: ${new Date(dueDate).toLocaleDateString()}.` : '';
     await sendNotification(
       tx,
       employee.userId || employee.email,
       'Document Request from HR',
-      `HR has requested you to upload: ${documentName || documentTypeCode}.${dueDateStr} Please go to Documents to upload.`,
+      `${actor.name} (${actor.role}) requested you to upload: ${documentName || documentTypeCode}.${dueDateStr}`,
       'Document',
       'DocumentRequest',
       requestId
@@ -539,7 +602,7 @@ module.exports = cds.service.impl(async function () {
       tx,
       '',                // no specific user
       'Document Uploaded by Candidate',
-      `${employee.firstName} ${employee.lastName} has uploaded "${fileName}" in response to your document request. Please review it in the Document Review Queue.`,
+      `${employee.firstName} ${employee.lastName} (Candidate) uploaded document "${fileName}".`,
       'Document',
       'Document',
       documentId
@@ -634,10 +697,11 @@ module.exports = cds.service.impl(async function () {
     // Notify candidate of verification result
     const employee = await getEmployeeById(tx, document.employee_ID);
     if (employee && employee.userId) {
+      const actor = await getActorDetails(req, tx);
       const msgMap = {
-        Verified: `Your document "${document.fileName}" has been verified by HR. ✅`,
-        Rejected: `Your document "${document.fileName}" has been rejected by HR. Reason: ${comments || 'No reason provided.'}`,
-        ReuploadRequired: `HR has requested you to re-upload "${document.fileName}". Reason: ${comments || 'No reason provided.'}`
+        Verified: `${actor.name} (${actor.role}) approved your onboarding document: "${document.fileName}".`,
+        Rejected: `${actor.name} (${actor.role}) rejected your onboarding document: "${document.fileName}". Reason: ${comments || 'No reason provided.'}`,
+        ReuploadRequired: `${actor.name} (${actor.role}) requested re-upload of document: "${document.fileName}". Reason: ${comments || 'No reason provided.'}`
       };
       if (msgMap[normalizedStatus]) {
         await sendNotification(
@@ -651,6 +715,19 @@ module.exports = cds.service.impl(async function () {
         );
       }
     }
+
+    // Write into AuditLog
+    const { AuditLog: AuditLogEntity } = cds.entities('onboarding');
+    await tx.run(
+      INSERT.into(AuditLogEntity).entries({
+        action: normalizedStatus === 'Verified' ? 'Approved' : 'Rejected',
+        entityName: 'Document',
+        entityId: documentId,
+        changedBy: userInfo.userId,
+        changedAt: now(),
+        newValue: `Status: ${normalizedStatus}. Comments: ${comments || 'None'}`
+      })
+    );
 
     return {
       success: true,
@@ -720,16 +797,30 @@ module.exports = cds.service.impl(async function () {
 
     // Notify the manager
     if (manager.userId) {
+      const actor = await getActorDetails(req, tx);
       await sendNotification(
         tx,
         manager.userId,
         'Document Pending Your Approval',
-        `HR has forwarded a document "${document.fileName}" from ${candidate.firstName} ${candidate.lastName} for your approval. Please review it in your Pending Approvals queue.`,
+        `${actor.name} (${actor.role}) forwarded document "${document.fileName}" from ${candidate.firstName} ${candidate.lastName} for your approval.`,
         'Approval',
         'Approval',
         approvalId
       );
     }
+
+    // Write into AuditLog
+    const { AuditLog: AuditLogEntity } = cds.entities('onboarding');
+    await tx.run(
+      INSERT.into(AuditLogEntity).entries({
+        action: 'ForwardedForApproval',
+        entityName: 'Document',
+        entityId: documentId,
+        changedBy: userInfo.userId,
+        changedAt: now(),
+        newValue: `Forwarded to manager ${manager.firstName} ${manager.lastName}`
+      })
+    );
 
     return {
       success: true,
@@ -758,16 +849,30 @@ module.exports = cds.service.impl(async function () {
     // Notify candidate to re-upload
     const employee = await getEmployeeById(tx, document.employee_ID);
     if (employee && employee.userId) {
+      const actor = await getActorDetails(req, tx);
       await sendNotification(
         tx,
         employee.userId,
         'Document Reupload Required',
-        `HR has requested you to re-upload "${document.fileName}". ${reason ? 'Reason: ' + reason : 'Please upload a corrected version from the Pending Requests panel.'}`,
+        `${actor.name} (${actor.role}) requested re-upload of document: "${document.fileName}". Reason: ${reason || 'Please upload a corrected version.'}`,
         'Document',
         'Document',
         documentId
       );
     }
+
+    // Write into AuditLog
+    const { AuditLog: AuditLogEntity } = cds.entities('onboarding');
+    await tx.run(
+      INSERT.into(AuditLogEntity).entries({
+        action: 'ReuploadRequired',
+        entityName: 'Document',
+        entityId: documentId,
+        changedBy: userInfo.userId,
+        changedAt: now(),
+        newValue: `Reason: ${reason || 'None'}`
+      })
+    );
 
     return {
       success: true,
@@ -800,11 +905,12 @@ module.exports = cds.service.impl(async function () {
     // Notify the candidate
     const employee = await getEmployeeById(tx, docRequest.employee_ID);
     if (employee && employee.userId) {
+      const actor = await getActorDetails(req, tx);
       await sendNotification(
         tx,
         employee.userId,
         'Document Request Cancelled',
-        `HR has cancelled the request for "${docRequest.documentType_code}". ${reason ? 'Reason: ' + reason : ''}`,
+        `${actor.name} (${actor.role}) cancelled the request for: "${docRequest.documentType_code}". Reason: ${reason || 'No reason provided.'}`,
         'Document',
         'DocumentRequest',
         requestId

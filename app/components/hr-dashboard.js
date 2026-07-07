@@ -23,10 +23,13 @@ let hrSelectedEmployeeId = null;
 
 // 1. HR Dashboard View
 async function renderHRDashboard(container) {
+  container.innerHTML = renderDashboardSkeleton();
+  
   try {
-    const [employees, processes] = await Promise.all([
+    const [employees, processes, notifications] = await Promise.all([
       apiCall('/employee-service/Employees'),
-      apiCall('/onboarding-service/OnboardingProcesses?$expand=employee')
+      apiCall('/onboarding-service/OnboardingProcesses?$expand=employee'),
+      apiCall('/notification-service/MyNotifications()')
     ]);
 
     // Scoped to candidates managed by this HR
@@ -83,7 +86,48 @@ async function renderHRDashboard(container) {
       });
     }
 
+    const greeting = getGreeting();
+    const hrName = state.userProfile?.name || 'HR Specialist';
+
     container.innerHTML = `
+      <!-- Greeting Banner -->
+      <div class="greeting-banner">
+        <div>
+          <h1>${greeting}, ${hrName}!</h1>
+          <p>HR Management Console. Review active onboarding pipelines, verify candidate documentation, and assign reporting managers.</p>
+        </div>
+        <div style="font-size: 2.5rem;">💼</div>
+      </div>
+
+      <!-- Quick Actions Grid Section -->
+      <div class="glass-panel" style="margin-bottom: 24px;">
+        <div class="panel-header" style="margin-bottom: 16px;">
+          <h2><i data-lucide="zap" style="display:inline; margin-right:8px; width: 18px; height: 18px; color: var(--primary);"></i> HR Command Shortcuts</h2>
+        </div>
+        <div class="quick-actions-grid">
+          <div class="quick-action-btn" onclick="state.currentPage='candidates'; loadView();">
+            <i data-lucide="user-plus"></i>
+            <span>Add Employee</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='candidates'; loadView();">
+            <i data-lucide="git-merge"></i>
+            <span>Assign Manager</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='candidates'; loadView();">
+            <i data-lucide="file-text"></i>
+            <span>Request Docs</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='documents'; loadView();">
+            <i data-lucide="file-check"></i>
+            <span>Review Docs</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='candidates'; loadView();">
+            <i data-lucide="search"></i>
+            <span>Search Employees</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Onboarding Funnel Progress Indicators -->
       <div style="margin-bottom:2rem;">
         <h2 style="margin-bottom:14px; font-size:1.25rem;">Onboarding Pipelines Status Funnel</h2>
@@ -141,28 +185,40 @@ async function renderHRDashboard(container) {
         </div>
       </div>
 
-      <!-- Pipelines Checklist Table -->
-      <div class="glass-panel">
-        <div class="panel-header">
-          <h2>Active Milestone Pipelines</h2>
+      <!-- Main Columns: Milestone Pipelines & Widgets -->
+      <div class="dashboard-grid-layout">
+        
+        <!-- Left: Pipelines Checklist Table -->
+        <div class="glass-panel">
+          <div class="panel-header" style="border-bottom: var(--glass-border); padding-bottom: 12px; margin-bottom: 20px;">
+            <h2>Active Milestone Pipelines</h2>
+          </div>
+          <div class="premium-table-wrapper" style="margin-top: 0;">
+            <table class="premium-table">
+              <thead>
+                <tr>
+                  <th>Candidate Name</th>
+                  <th>Employee ID</th>
+                  <th>Overall Status</th>
+                  <th>Progress</th>
+                  <th>Workflow Stage Milestones</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${pipelineRows}
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div class="premium-table-wrapper">
-          <table class="premium-table">
-            <thead>
-              <tr>
-                <th>Candidate Name</th>
-                <th>Employee ID</th>
-                <th>Overall Status</th>
-                <th>Progress</th>
-                <th>Workflow Stage Milestones</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${pipelineRows}
-            </tbody>
-          </table>
+
+        <!-- Right: Activity Feed, Alerts & Announcements -->
+        <div style="display:flex; flex-direction:column; gap:24px;">
+          ${renderActivityTimeline(notifications)}
+          ${renderNotificationsPanel(notifications)}
+          ${renderAnnouncementSection('hr')}
         </div>
+
       </div>
     `;
 
@@ -293,41 +349,53 @@ async function renderHRCandidates(container) {
               <input type="text" id="c-lastname" class="form-control" placeholder="Smith" required />
             </div>
             <div class="form-group">
-              <label for="c-email">Email Address *</label>
-              <input type="email" id="c-email" class="form-control" placeholder="alice@nexus360.com" required />
-            </div>
-            <div class="form-group">
               <label for="c-phone">Phone Number</label>
-              <input type="text" id="c-phone" class="form-control" placeholder="9999999999" />
+              <div style="display: flex; gap: 8px;">
+                <select id="c-phone-code" class="form-control" style="width: 100px; flex-shrink: 0;">
+                  <option value="+91">🇮🇳 +91</option>
+                  <option value="+1">🇺🇸 +1</option>
+                  <option value="+44">🇬🇧 +44</option>
+                  <option value="+49">🇩🇪 +49</option>
+                  <option value="+65">🇸🇬 +65</option>
+                  <option value="+61">🇦🇺 +61</option>
+                </select>
+                <input type="text" id="c-phone" class="form-control" placeholder="9999999999" style="flex-grow: 1;" />
+              </div>
             </div>
             <div class="form-group">
               <label for="c-date">Joining Date *</label>
               <input type="date" id="c-date" class="form-control" required />
             </div>
             <div class="form-group">
-              <label for="c-role">Designation / Target Role</label>
-              <select id="c-role" class="form-control">
-                <option value="DEV">Associate Developer</option>
-                <option value="SDEV">Senior Developer</option>
-                <option value="MGR">Project Manager</option>
-                <option value="HR">HR Specialist</option>
-                <option value="IT">IT Support</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="c-location">Location Code</label>
-              <select id="c-location" class="form-control">
-                <option value="HYD">Hyderabad Office</option>
-                <option value="BLR">Bengaluru Office</option>
-                <option value="REMOTE">Work From Home</option>
-              </select>
-            </div>
-            <div class="form-group">
               <label for="c-dept">Department</label>
               <select id="c-dept" class="form-control">
-                <option value="d0000000-0000-0000-0000-000000000003">Engineering</option>
-                <option value="d0000000-0000-0000-0000-000000000001">Human Resources</option>
-                <option value="d0000000-0000-0000-0000-000000000002">Information Technology</option>
+                <!-- Dynamically populated -->
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="c-role">Designation / Target Role</label>
+              <select id="c-role" class="form-control">
+                <!-- Dynamically populated -->
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="c-country">Country *</label>
+              <select id="c-country" class="form-control" required>
+                <option value="">Select Country</option>
+                <option value="India">🇮🇳 India</option>
+                <option value="United States">🇺🇸 United States</option>
+                <option value="United Kingdom">🇬🇧 United Kingdom</option>
+                <option value="Germany">🇩🇪 Germany</option>
+                <option value="Singapore">🇸🇬 Singapore</option>
+                <option value="Australia">🇦🇺 Australia</option>
+                <option value="Canada">🇨🇦 Canada</option>
+                <option value="Global">Global</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="c-location">City / Office Location *</label>
+              <select id="c-location" class="form-control" required>
+                <option value="">Select City / Office</option>
               </select>
             </div>
           </div>
@@ -520,11 +588,145 @@ function triggerRequestDocForCandidate(empId) {
   });
 }
 
+async function hrLoadDropdownData() {
+  if (window.hrMasterData) return;
+  try {
+    const [locations, departments, designations] = await Promise.all([
+      apiCall('/employee-service/Locations'),
+      apiCall('/employee-service/Departments'),
+      apiCall('/employee-service/Designations')
+    ]);
+    window.hrMasterData = {
+      locations: locations || [],
+      departments: departments || [],
+      designations: designations || []
+    };
+  } catch (err) {
+    console.error('Failed to load master data for HR candidate form:', err);
+    window.hrMasterData = { locations: [], departments: [], designations: [] };
+  }
+}
+
+function hrUpdateDesignationDropdown(deptId, selectedDesigCode = '') {
+  const cRole = document.getElementById('c-role');
+  if (!cRole) return;
+  cRole.innerHTML = '<option value="">None</option>';
+  
+  const depts = window.hrMasterData?.departments || [];
+  const dept = depts.find(d => d.ID === deptId);
+  const deptName = dept ? dept.name : '';
+  
+  const designations = window.hrMasterData?.designations || [];
+  let filtered = [];
+  
+  // Implicitly filter by role = 'Candidate'
+  const role = 'Candidate';
+  
+  if (deptName === 'Human Resources') {
+    if (role === 'Manager') {
+      filtered = designations.filter(d => d.code === 'SR_HR_MGR' || d.code === 'HR');
+    } else {
+      filtered = designations.filter(d => ['HR_EXE', 'HR_ASC', 'HR_LEAD'].includes(d.code));
+    }
+  } else if (deptName === 'IT') {
+    if (role === 'Manager') {
+      filtered = designations.filter(d => d.code === 'SYS_ADMIN' || d.code === 'IT');
+    } else {
+      filtered = designations.filter(d => ['IT_L1', 'IT_L2', 'NET_ENG', 'DEVOP_ENG'].includes(d.code));
+    }
+  } else if (deptName === 'Engineering') {
+    if (role === 'Manager') {
+      filtered = designations.filter(d => ['ENG_MGR', 'MGR'].includes(d.code));
+    } else {
+      filtered = designations.filter(d => ['DEV', 'SDEV', 'QA_ENG', 'PROD_OWN'].includes(d.code));
+    }
+  } else if (deptName === 'Sales') {
+    if (role === 'Manager') {
+      filtered = designations.filter(d => d.code === 'SALES_MGR');
+    } else {
+      filtered = designations.filter(d => ['SALES_EXE', 'SALES_REP'].includes(d.code));
+    }
+  } else if (deptName === 'Marketing') {
+    if (role === 'Manager') {
+      filtered = designations.filter(d => d.code === 'MKT_MGR');
+    } else {
+      filtered = designations.filter(d => ['MKT_SPEC', 'MKT_ASC'].includes(d.code));
+    }
+  } else if (deptName === 'Finance') {
+    if (role === 'Manager') {
+      filtered = designations.filter(d => d.code === 'FIN_MGR');
+    } else {
+      filtered = designations.filter(d => ['FIN_ANALYST', 'ACCOUNTANT'].includes(d.code));
+    }
+  } else if (deptName === 'Operations') {
+    if (role === 'Manager') {
+      filtered = designations.filter(d => d.code === 'OPS_MGR');
+    } else {
+      filtered = designations.filter(d => ['OPS_ASC', 'OPS_ANALYST'].includes(d.code));
+    }
+  } else {
+    filtered = designations;
+  }
+  
+  filtered.forEach(desig => {
+    const isSelected = desig.code === selectedDesigCode ? 'selected' : '';
+    cRole.innerHTML += `<option value="${desig.code}" ${isSelected}>${desig.name} (${desig.level})</option>`;
+  });
+}
+
+function hrUpdateLocationDropdown(country, selectedLocCode = '') {
+  const cLocation = document.getElementById('c-location');
+  if (!cLocation) return;
+  cLocation.innerHTML = '<option value="">Select City / Office</option>';
+  
+  if (!country) return;
+  
+  const filtered = window.hrMasterData.locations.filter(l => l.country === country);
+  filtered.forEach(loc => {
+    const isSelected = loc.code === selectedLocCode ? 'selected' : '';
+    cLocation.innerHTML += `<option value="${loc.code}" ${isSelected}>${loc.name} - ${loc.city}</option>`;
+  });
+}
+
 // Show/Hide Add Candidate Modals
-function showCreateCandidateModal() {
+async function showCreateCandidateModal() {
+  await hrLoadDropdownData();
+  
+  const cDept = document.getElementById('c-dept');
+  const cLocation = document.getElementById('c-location');
+  const cCountry = document.getElementById('c-country');
+  
+  // Populate departments
+  cDept.innerHTML = '<option value="">None</option>';
+  window.hrMasterData.departments.forEach(dept => {
+    cDept.innerHTML += `<option value="${dept.ID}">${dept.name}</option>`;
+  });
+  
+  // Initialize designations and location as empty
+  cCountry.value = '';
+  cLocation.innerHTML = '<option value="">Select City / Office</option>';
+  hrUpdateDesignationDropdown('');
+  
+  // Set up dependency listener
+  cDept.onchange = () => {
+    hrUpdateDesignationDropdown(cDept.value);
+  };
+  
+  cCountry.onchange = () => {
+    hrUpdateLocationDropdown(cCountry.value);
+  };
+  
+  // Reset other inputs
+  document.getElementById('c-firstname').value = '';
+  document.getElementById('c-lastname').value = '';
+  document.getElementById('c-phone-code').value = '+91';
+  document.getElementById('c-phone').value = '';
+  document.getElementById('c-date').value = '';
+  
   document.getElementById('candidate-modal-overlay').classList.add('show');
   lucide.createIcons();
 }
+
 function hideCreateCandidateModal() {
   document.getElementById('candidate-modal-overlay').classList.remove('show');
 }
@@ -533,14 +735,17 @@ function hideCreateCandidateModal() {
 async function triggerCreateCandidate() {
   const firstName = document.getElementById('c-firstname').value.trim();
   const lastName = document.getElementById('c-lastname').value.trim();
-  const email = document.getElementById('c-email').value.trim();
-  const phone = document.getElementById('c-phone').value.trim();
+  
+  const phoneCode = document.getElementById('c-phone-code').value;
+  const phoneNumber = document.getElementById('c-phone').value.trim();
+  const phone = phoneNumber ? `${phoneCode} ${phoneNumber}` : '';
+  
   const dateOfJoining = document.getElementById('c-date').value;
   const designation_code = document.getElementById('c-role').value;
   const location_code = document.getElementById('c-location').value;
   const department_ID = document.getElementById('c-dept').value;
   
-  if (!firstName || !lastName || !email || !dateOfJoining) {
+  if (!firstName || !lastName || !dateOfJoining) {
     alert('Please fill out all mandatory fields.');
     return;
   }
@@ -556,15 +761,13 @@ async function triggerCreateCandidate() {
       body: {
         firstName,
         lastName,
-        email,
         phone,
         dateOfJoining,
         status: 'Created', // Start at Created stage of structured onboarding lifecycle
         role: 'Candidate', // Hardcoded candidate role
         designation_code,
         location_code,
-        department_ID,
-        userId: email.split('@')[0]
+        department_ID
       }
     });
     
@@ -706,12 +909,12 @@ async function renderHRDocuments(container) {
         let actions = '';
         if (doc.status === 'UnderReview') {
           actions = `
-            <button class="btn-primary" style="padding:3px 8px;font-size:0.7rem;background:#10b981; border:none;" onclick="triggerVerifyDoc('${doc.ID}', 'Verified')">✔ Verify</button>
-            <button class="btn-primary" style="padding:3px 8px;font-size:0.7rem;background:var(--error); border:none;" onclick="triggerVerifyDoc('${doc.ID}', 'Rejected')">✘ Reject</button>
-            <button class="btn-secondary" style="padding:3px 8px;font-size:0.7rem;" onclick="triggerRequestReupload('${doc.ID}')">↩ Reupload</button>`;
+            <button class="btn-primary" style="padding:4px 8px;font-size:0.7rem;background:#10b981; border:none;display:inline-flex;align-items:center;gap:3px;" onclick="triggerVerifyDoc('${doc.ID}', 'Verified')">✔ Verify</button>
+            <button class="btn-primary" style="padding:4px 8px;font-size:0.7rem;background:var(--error); border:none;display:inline-flex;align-items:center;gap:3px;" onclick="triggerVerifyDoc('${doc.ID}', 'Rejected')">✘ Reject</button>
+            <button class="btn-secondary" style="padding:4px 8px;font-size:0.7rem;display:inline-flex;align-items:center;gap:3px;" onclick="triggerRequestReupload('${doc.ID}')">↩ Reupload</button>`;
         } else if (doc.status === 'Verified') {
           actions = `
-            <button class="btn-primary" style="padding:3px 8px;font-size:0.7rem;" onclick="triggerForwardForApproval('${doc.ID}', '${(doc.employee?.firstName || '') + ' ' + (doc.employee?.lastName || '')}')">
+            <button class="btn-primary" style="padding:4px 8px;font-size:0.7rem;display:inline-flex;align-items:center;gap:3px;" onclick="triggerForwardForApproval('${doc.ID}', '${(doc.employee?.firstName || '') + ' ' + (doc.employee?.lastName || '')}')">
               <i data-lucide="send" style="width:11px;height:11px;"></i> Forward
             </button>`;
         } else if (doc.status === 'ForwardedForApproval') {
@@ -732,10 +935,21 @@ async function renderHRDocuments(container) {
             <td><span class="badge badge-${statusBadge}">${doc.status || 'UnderReview'}</span></td>
             <td>${new Date(doc.uploadDate || doc.createdAt).toLocaleDateString()}</td>
             <td>
-              <button class="btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; margin-right:4px;" onclick="triggerDownloadDoc('${doc.ID}', '${doc.fileName}')">
-                Download
-              </button>
-              <div style="display:inline-block; vertical-align:middle;">${actions}</div>
+              <div style="display:flex; gap:6px; align-items:center; white-space:nowrap;">
+                <button class="btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; display:inline-flex; align-items:center; gap:3px;" onclick="triggerPreviewDoc('${doc.ID}', '${doc.fileName}')">
+                  <i data-lucide="eye" style="width:11px;height:11px;"></i> Preview
+                </button>
+                <button class="btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; display:inline-flex; align-items:center; gap:3px;" onclick="triggerViewDocDetails('${doc.ID}')">
+                  <i data-lucide="info" style="width:11px;height:11px;"></i> Details
+                </button>
+                <button class="btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; display:inline-flex; align-items:center; gap:3px;" onclick="triggerDownloadDoc('${doc.ID}', '${doc.fileName}')">
+                  <i data-lucide="download" style="width:11px;height:11px;"></i> Download
+                </button>
+                
+                ${actions !== '<span style="color:var(--text-muted);font-size:0.75rem;">—</span>' ? '<span style="border-left: 1px solid rgba(255,255,255,0.15); height: 16px; margin: 0 4px;"></span>' : ''}
+                
+                <div style="display:inline-flex; gap:6px; align-items:center;">${actions}</div>
+              </div>
             </td>
           </tr>`;
       });
@@ -1145,17 +1359,16 @@ async function renderHRAudit(container) {
 // Download doc helper
 async function triggerDownloadDoc(documentId, fileName) {
   try {
-    const data = await apiCall(`/document-service/downloadDocument(documentId=${documentId})`);
-    
-    // Convert base64 back to file blob and download
-    const byteCharacters = atob(data.content);
-    const byteNumbers = new Array(byteCharacters.length);
-    for (let i = 0; i < byteCharacters.length; i++) {
-      byteNumbers[i] = byteCharacters.charCodeAt(i);
+    const response = await fetch(`/api/download/${documentId}`, {
+      headers: {
+        'Authorization': `Basic ${state.authToken}`
+      }
+    });
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.error || 'Failed to download document');
     }
-    const byteArray = new Uint8Array(byteNumbers);
-    const blob = new Blob([byteArray], { type: data.mimeType });
-    
+    const blob = await response.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1164,10 +1377,181 @@ async function triggerDownloadDoc(documentId, fileName) {
     a.click();
     window.URL.revokeObjectURL(url);
     document.body.removeChild(a);
-    
-    showToast('Download started.', 'success');
+    showToast('Download completed.', 'success');
   } catch (err) {
     showToast(err.message || 'Download failed.', 'error');
+    console.error(err);
+  }
+}
+
+// Preview doc helper
+async function triggerPreviewDoc(documentId, fileName) {
+  try {
+    const response = await fetch(`/api/download/${documentId}`, {
+      headers: {
+        'Authorization': `Basic ${state.authToken}`
+      }
+    });
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.error || 'Failed to retrieve preview');
+    }
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    
+    const supportedTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
+    if (supportedTypes.includes(blob.type)) {
+      window.open(url, '_blank');
+    } else {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName || 'download';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast('File format not previewable. Downloading instead.', 'info');
+    }
+  } catch (err) {
+    showToast(err.message || 'Preview failed.', 'error');
+    console.error(err);
+  }
+}
+
+// View doc details helper with metadata & audit trail popup modal
+async function triggerViewDocDetails(documentId) {
+  try {
+    const doc = await apiCall(`/document-service/Documents(${documentId})?$expand=employee`);
+    if (!doc) throw new Error('Document metadata not found');
+    
+    const auditLogs = await apiCall(`/audit-log-service/AuditLogs?$filter=entityName eq 'Document' and entityId eq '${documentId}'&$orderby=changedAt desc`);
+    
+    let formattedSize = 'Unknown';
+    if (doc.fileSize) {
+      if (doc.fileSize < 1024) formattedSize = `${doc.fileSize} B`;
+      else if (doc.fileSize < 1024 * 1024) formattedSize = `${Math.round(doc.fileSize / 1024)} KB`;
+      else formattedSize = `${(doc.fileSize / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    let auditHtml = '';
+    if (!auditLogs || auditLogs.length === 0) {
+      auditHtml = `<li style="color:var(--text-muted);font-size:0.8rem;padding:4px 0;list-style:none;">No audit events recorded yet.</li>`;
+    } else {
+      auditLogs.forEach(log => {
+        const logDateStr = new Date(log.changedAt).toLocaleString();
+        const actionBadge = log.action === 'Uploaded' || log.action === 'Re-uploaded' ? 'success' : (log.action === 'Approved' ? 'success' : (log.action === 'Rejected' ? 'high' : 'low'));
+        const details = log.newValue || '';
+        auditHtml += `
+          <li style="border-bottom:1px dashed rgba(255,255,255,0.05);padding:10px 0;list-style:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+              <span class="badge badge-${actionBadge}" style="font-size:0.75rem;">${log.action}</span>
+              <span style="font-size:0.75rem;color:var(--text-muted);">${logDateStr}</span>
+            </div>
+            <p style="margin:2px 0 0;font-size:0.8rem;color:var(--text-main);">By: <strong>${log.changedBy}</strong></p>
+            ${details ? `<p style="margin:2px 0 0;font-size:0.75rem;color:var(--text-muted);font-style:italic;">${details}</p>` : ''}
+          </li>
+        `;
+      });
+    }
+
+    const modalOverlay = document.createElement('div');
+    modalOverlay.className = 'modal-overlay';
+    modalOverlay.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;background:rgba(0,0,0,0.6);backdrop-filter:blur(8px);z-index:9999;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity 0.25s ease;pointer-events:auto;';
+    
+    const versionLabel = doc.version ? `V${doc.version} ${doc.isLatest ? '(Latest)' : '(Archived)'}` : 'V1';
+    
+    modalOverlay.innerHTML = `
+      <div class="modal" style="max-width:540px;width:90%;transform:scale(0.9);transition:transform 0.25s ease;background:var(--bg-card);border:var(--glass-border);border-radius:var(--radius-lg);padding:24px;box-shadow:var(--shadow-lg);">
+        <div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:12px;margin-bottom:16px;">
+          <h3 style="margin:0;font-size:1.2rem;font-weight:700;color:var(--text-main);display:flex;align-items:center;"><i data-lucide="info" style="width:18px;height:18px;margin-right:6px;color:var(--primary);"></i>Document Metadata Details</h3>
+          <button class="icon-btn" id="close-details-btn" style="background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:1.25rem;"><i data-lucide="x"></i></button>
+        </div>
+        <div class="modal-body" style="max-height:400px;overflow-y:auto;padding-right:4px;text-align:left;">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">Employee ID</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);">${doc.employee?.employeeId || doc.employee_ID || 'N/A'}</strong>
+            </div>
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">Candidate Name</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);">${doc.employee?.firstName || ''} ${doc.employee?.lastName || 'N/A'}</strong>
+            </div>
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">Document Type</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);">${doc.documentType_code || 'Other'}</strong>
+            </div>
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">Version Status</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);">${versionLabel}</strong>
+            </div>
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">Original File Name</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);word-break:break-all;">${doc.fileName}</strong>
+            </div>
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">Stored Reference</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);word-break:break-all;">${doc.storagePath || 'N/A'}</strong>
+            </div>
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">File Size / MIME Type</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);">${formattedSize} &nbsp;·&nbsp; ${doc.mimeType || 'N/A'}</strong>
+            </div>
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">Uploaded Timestamp</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);">${new Date(doc.uploadDate || doc.createdAt).toLocaleString()}</strong>
+            </div>
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">Current Status</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);">${doc.status || 'UnderReview'}</strong>
+            </div>
+            <div>
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;">Verified / Audited By</span>
+              <strong style="font-size:0.85rem;color:var(--text-main);">${doc.verifiedBy || 'Pending Review'}</strong>
+            </div>
+          </div>
+          
+          ${doc.verificationComments ? `
+            <div style="background:rgba(255,255,255,0.02);border:1px dashed rgba(255,255,255,0.08);border-radius:6px;padding:12px;margin-bottom:20px;">
+              <span style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:4px;">HR Review Remarks</span>
+              <p style="margin:0;font-size:0.85rem;color:var(--text-main);line-height:1.4;">${doc.verificationComments}</p>
+            </div>
+          ` : ''}
+
+          <div style="border-top:1px solid rgba(255,255,255,0.1);padding-top:16px;">
+            <h4 style="margin:0 0 10px 0;font-size:0.95rem;font-weight:600;color:var(--text-main);display:flex;align-items:center;"><i data-lucide="history" style="width:14px;height:14px;margin-right:4px;"></i>Document Audit Trail</h4>
+            <ul style="padding:0;margin:0;">
+              ${auditHtml}
+            </ul>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:20px;border-top:1px solid rgba(255,255,255,0.1);padding-top:12px;">
+          <button class="btn-primary" id="close-details-btn-bottom" style="padding:6px 16px;font-size:0.85rem;">Close</button>
+        </div>
+      </div>
+    `;
+    
+    document.body.appendChild(modalOverlay);
+    lucide.createIcons();
+    
+    setTimeout(() => {
+      modalOverlay.style.opacity = '1';
+      modalOverlay.querySelector('.modal').style.transform = 'scale(1)';
+    }, 10);
+
+    const closeModal = () => {
+      modalOverlay.style.opacity = '0';
+      modalOverlay.querySelector('.modal').style.transform = 'scale(0.9)';
+      setTimeout(() => {
+        if (modalOverlay.parentNode) document.body.removeChild(modalOverlay);
+      }, 250);
+    };
+
+    modalOverlay.querySelector('#close-details-btn').addEventListener('click', closeModal);
+    modalOverlay.querySelector('#close-details-btn-bottom').addEventListener('click', closeModal);
+    modalOverlay.addEventListener('click', e => {
+      if (e.target === modalOverlay) closeModal();
+    });
+  } catch (err) {
+    showToast(err.message || 'Failed to display document details.', 'error');
     console.error(err);
   }
 }

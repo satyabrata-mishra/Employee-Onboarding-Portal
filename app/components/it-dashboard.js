@@ -4,79 +4,138 @@
 
 // 1. IT Dashboard View
 async function renderITDashboard(container) {
+  container.innerHTML = renderDashboardSkeleton();
+  
   try {
-    const stats = await apiCall('/dashboard-service/ITDashboard()');
+    const [stats, notifications] = await Promise.all([
+      apiCall('/dashboard-service/ITDashboard()'),
+      apiCall('/notification-service/MyNotifications()')
+    ]);
+    
+    const greeting = getGreeting();
+    const itName = state.userProfile?.name || 'IT Support Engineer';
     
     container.innerHTML = `
-      <div class="grid-3">
+      <!-- Greeting Banner -->
+      <div class="greeting-banner">
+        <div>
+          <h1>${greeting}, ${itName}!</h1>
+          <p>IT Operations Hub. Manage corporate hardware catalogs, provision systems for new candidates, and track active allocations.</p>
+        </div>
+        <div style="font-size: 2.5rem;">⚙️</div>
+      </div>
+
+      <!-- Quick Actions Grid Section -->
+      <div class="glass-panel" style="margin-bottom: 24px;">
+        <div class="panel-header" style="margin-bottom: 16px;">
+          <h2><i data-lucide="zap" style="display:inline; margin-right:8px; width: 18px; height: 18px; color: var(--primary);"></i> IT Support Shortcuts</h2>
+        </div>
+        <div class="quick-actions-grid">
+          <div class="quick-action-btn" onclick="state.currentPage='allocations'; loadView();">
+            <i data-lucide="truck"></i>
+            <span>Allocate Assets</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='allocations'; loadView();">
+            <i data-lucide="file-check"></i>
+            <span>Review Requests</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='assets'; loadView();">
+            <i data-lucide="laptop"></i>
+            <span>Inventory</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='assets'; loadView();">
+            <i data-lucide="shield-check"></i>
+            <span>Assigned Assets</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Statistics Grid -->
+      <div class="grid-5" style="margin-bottom: 24px;">
         <!-- Stat Card 1 -->
-        <div class="glass-panel stat-card">
-          <div class="stat-icon" style="background-color: rgba(99, 102, 241, 0.15)">
-            <i data-lucide="archive"></i>
+        <div class="glass-panel stat-card" onclick="state.currentPage='assets'; loadView();" style="cursor:pointer; padding: 14px;">
+          <div class="stat-icon" style="background-color: rgba(99, 102, 241, 0.15); width: 34px; height: 34px; min-width: 34px;">
+            <i data-lucide="archive" style="width: 16px; height: 16px;"></i>
           </div>
           <div class="stat-info">
-            <span class="stat-num">${stats.totalAssets}</span>
-            <span class="stat-label">Total Assets</span>
+            <span class="stat-num" style="font-size:1.3rem;">${stats.totalAssets}</span>
+            <span class="stat-label" style="font-size:0.7rem;">Total Assets</span>
           </div>
         </div>
 
         <!-- Stat Card 2 -->
-        <div class="glass-panel stat-card">
-          <div class="stat-icon" style="background-color: rgba(16, 185, 129, 0.15); color: var(--success);">
-            <i data-lucide="check-circle"></i>
+        <div class="glass-panel stat-card" onclick="state.currentPage='assets'; loadView();" style="cursor:pointer; padding: 14px;">
+          <div class="stat-icon" style="background-color: rgba(16, 185, 129, 0.15); color: var(--success); width: 34px; height: 34px; min-width: 34px;">
+            <i data-lucide="check-circle" style="width: 16px; height: 16px;"></i>
           </div>
           <div class="stat-info">
-            <span class="stat-num">${stats.availableAssets}</span>
-            <span class="stat-label">Available Devices</span>
+            <span class="stat-num" style="font-size:1.3rem;">${stats.availableAssets}</span>
+            <span class="stat-label" style="font-size:0.7rem;">Available Devices</span>
           </div>
         </div>
 
         <!-- Stat Card 3 -->
-        <div class="glass-panel stat-card">
-          <div class="stat-icon" style="background-color: rgba(6, 182, 212, 0.15); color: var(--info);">
-            <i data-lucide="laptop"></i>
+        <div class="glass-panel stat-card" onclick="state.currentPage='assets'; loadView();" style="cursor:pointer; padding: 14px;">
+          <div class="stat-icon" style="background-color: rgba(6, 182, 212, 0.15); color: var(--info); width: 34px; height: 34px; min-width: 34px;">
+            <i data-lucide="laptop" style="width: 16px; height: 16px;"></i>
           </div>
           <div class="stat-info">
-            <span class="stat-num">${stats.allocatedAssets}</span>
-            <span class="stat-label">Allocated Hardware</span>
+            <span class="stat-num" style="font-size:1.3rem;">${stats.allocatedAssets}</span>
+            <span class="stat-label" style="font-size:0.7rem;">Allocated Hardware</span>
           </div>
         </div>
-      </div>
 
-      <div class="grid-2">
         <!-- Repair stats -->
-        <div class="glass-panel stat-card">
-          <div class="stat-icon" style="background-color: rgba(245, 158, 11, 0.15); color: var(--warning);">
-            <i data-lucide="tool"></i>
+        <div class="glass-panel stat-card" onclick="state.currentPage='assets'; loadView();" style="cursor:pointer; padding: 14px;">
+          <div class="stat-icon" style="background-color: rgba(245, 158, 11, 0.15); color: var(--warning); width: 34px; height: 34px; min-width: 34px;">
+            <i data-lucide="tool" style="width: 16px; height: 16px;"></i>
           </div>
           <div class="stat-info">
-            <span class="stat-num">${stats.assetsUnderRepair}</span>
-            <span class="stat-label">Devices In Repair</span>
+            <span class="stat-num" style="font-size:1.3rem;">${stats.assetsUnderRepair}</span>
+            <span class="stat-label" style="font-size:0.7rem;">Devices In Repair</span>
           </div>
         </div>
 
         <!-- Allocation requests -->
-        <div class="glass-panel stat-card" style="cursor:pointer;" onclick="state.currentPage='allocations'; loadView();">
-          <div class="stat-icon" style="background-color: rgba(239, 68, 68, 0.15); color: var(--error);">
-            <i data-lucide="truck"></i>
+        <div class="glass-panel stat-card" style="cursor:pointer; padding: 14px;" onclick="state.currentPage='allocations'; loadView();">
+          <div class="stat-icon" style="background-color: rgba(239, 68, 68, 0.15); color: var(--error); width: 34px; height: 34px; min-width: 34px;">
+            <i data-lucide="truck" style="width: 16px; height: 16px;"></i>
           </div>
           <div class="stat-info">
-            <span class="stat-num">${stats.pendingAssetAllocations}</span>
-            <span class="stat-label">Pending Provision Requests</span>
+            <span class="stat-num" style="font-size:1.3rem;">${stats.pendingAssetAllocations}</span>
+            <span class="stat-label" style="font-size:0.7rem;">Pending Requests</span>
           </div>
         </div>
       </div>
 
-      <div class="glass-panel">
-        <div class="panel-header">
-          <h2>Inventory Management Console</h2>
+      <!-- Dashboard Layout Grid -->
+      <div class="dashboard-grid-layout">
+        
+        <!-- Left: IT Console Overview -->
+        <div class="glass-panel" style="padding: 24px;">
+          <div class="panel-header" style="border-bottom: var(--glass-border); padding-bottom: 12px; margin-bottom: 16px;">
+            <h2>Inventory Management</h2>
+          </div>
+          <p style="color:var(--text-muted); font-size:0.875rem; margin-bottom: 20px; line-height: 1.5;">
+            As an IT Support Engineer, you can create new hardware profile models, allocate computer systems to incoming employees, confirm returns, or update active hardware maintenance records.
+          </p>
+          <div style="display:flex; gap:12px;">
+            <button class="btn-primary" onclick="state.currentPage='allocations'; loadView();">
+              <i data-lucide="truck"></i> Manage Hardware Requests
+            </button>
+            <button class="btn-primary" style="background:var(--bg-hover); color:var(--text-main); border:var(--glass-border);" onclick="state.currentPage='assets'; loadView();">
+              <i data-lucide="laptop"></i> Open Hardware Inventory
+            </button>
+          </div>
         </div>
-        <p style="color:var(--text-muted); font-size:0.875rem; margin-bottom:20px;">
-          As an IT Support Engineer, you can create new hardware profile models, allocate computers to incoming employees, log returns, or update hardware maintenance states.
-        </p>
-        <button class="btn-primary" onclick="state.currentPage='assets'; loadView();">
-          <i data-lucide="laptop"></i> Open Hardware Inventory
-        </button>
+
+        <!-- Right: Alerts, Timeline, Announcements -->
+        <div style="display:flex; flex-direction:column; gap:24px;">
+          ${renderActivityTimeline(notifications)}
+          ${renderNotificationsPanel(notifications)}
+          ${renderAnnouncementSection('it')}
+        </div>
+
       </div>
     `;
     

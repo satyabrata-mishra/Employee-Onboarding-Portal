@@ -75,7 +75,7 @@ service EmployeeService @(path: '/employee-service') {
   @restrict: [
     {
       grant : ['READ'],
-      to    : ['CandidateRole', 'HRRole', 'ManagerRole', 'ITRole', 'AuditorRole']
+      to    : ['CandidateRole', 'HRRole', 'ManagerRole', 'ITRole']
     }
   ]
   function CurrentUser()
@@ -90,7 +90,7 @@ service EmployeeService @(path: '/employee-service') {
   @restrict: [
     {
       grant : ['READ'],
-      to    : ['CandidateRole', 'HRRole', 'ManagerRole', 'ITRole', 'AuditorRole']
+      to    : ['CandidateRole', 'HRRole', 'ManagerRole', 'ITRole']
     }
   ]
   function UserRoles()

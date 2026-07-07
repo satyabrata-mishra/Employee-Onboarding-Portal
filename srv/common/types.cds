@@ -92,6 +92,12 @@ type DashboardSummaryResult {
   assetsAllocated      : Integer;
   pendingApprovals     : Integer;
   pendingDocuments     : Integer;
+  totalManagers        : Integer;
+  totalHR              : Integer;
+  totalIT              : Integer;
+  totalCandidates      : Integer;
+  totalAssets          : Integer;
+  employeesAddedThisMonth : Integer;
 }
 
 type CandidateDashboardResult {

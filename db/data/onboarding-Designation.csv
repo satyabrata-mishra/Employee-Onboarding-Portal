@@ -1,6 +1,31 @@
 code,name,level,description,active,sortOrder
 DEV,Developer,L1,Entry level developer,true,1
 SDEV,Senior Developer,L2,Experienced developer,true,2
-MGR,Manager,L3,Team lead and manager,true,3
-HR,HR,L2,Human Resources Specialist,true,4
-IT,IT,L2,IT Support Specialist,true,5
+MGR,Project Manager,L3,Team lead and manager,true,3
+HR,HR Specialist,L2,Human Resources Specialist,true,4
+IT,IT Support Specialist,L2,IT Support Specialist,true,5
+HR_EXE,HR Executive,L1,Human Resources Executive,true,6
+HR_ASC,HR Associate,L1,Human Resources Associate,true,7
+HR_LEAD,HR Lead,L2,Human Resources Lead,true,8
+SR_HR_MGR,Senior HR Manager,L3,Senior Human Resources Manager,true,9
+IT_L1,IT Support L1,L1,IT Support Level 1,true,10
+IT_L2,IT Support L2,L1,IT Support Level 2,true,11
+SYS_ADMIN,System Administrator,L2,System Administrator,true,12
+NET_ENG,Network Engineer,L2,Network Engineer,true,13
+DEVOP_ENG,DevOps Engineer,L2,DevOps Engineer,true,14
+QA_ENG,QA Engineer,L1,Quality Assurance Engineer,true,15
+PROD_OWN,Product Owner,L2,Product Owner,true,16
+ENG_MGR,Engineering Manager,L3,Engineering Manager,true,17
+SALES_EXE,Sales Executive,L1,Sales Executive,true,18
+SALES_REP,Sales Representative,L1,Sales Representative,true,19
+SALES_MGR,Sales Manager,L3,Sales Manager,true,20
+MKT_SPEC,Marketing Specialist,L2,Marketing Specialist,true,21
+MKT_ASC,Marketing Associate,L1,Marketing Associate,true,22
+MKT_MGR,Marketing Manager,L3,Marketing Manager,true,23
+FIN_ANALYST,Financial Analyst,L2,Financial Analyst,true,24
+ACCOUNTANT,Accountant,L1,Accountant,true,25
+FIN_MGR,Finance Manager,L3,Finance Manager,true,26
+OPS_ASC,Operations Associate,L1,Operations Associate,true,27
+OPS_ANALYST,Operations Analyst,L2,Operations Analyst,true,28
+OPS_MGR,Operations Manager,L3,Operations Manager,true,29
+TEAM_LEAD,Team Lead,L2,Team Lead,true,30

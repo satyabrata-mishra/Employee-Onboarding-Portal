@@ -222,6 +222,41 @@ module.exports = cds.service.impl(async function () {
       status: 'Allocated'
     });
 
+    let managerInfo = null;
+    if (employee.manager_ID) {
+      const manager = await tx.run(
+        SELECT.one.from(Employee, employee.manager_ID).columns(
+          'firstName',
+          'lastName',
+          'employeeId',
+          'email',
+          'phone',
+          'department_ID',
+          'designation_code'
+        )
+      );
+      if (manager) {
+        let deptName = 'None';
+        let desigName = 'None';
+        if (manager.department_ID) {
+          const dept = await tx.run(SELECT.one.from('onboarding.Department').where({ ID: manager.department_ID }).columns('name'));
+          if (dept) deptName = dept.name;
+        }
+        if (manager.designation_code) {
+          const desig = await tx.run(SELECT.one.from('onboarding.Designation').where({ code: manager.designation_code }).columns('name'));
+          if (desig) desigName = desig.name;
+        }
+        managerInfo = {
+          name: `${manager.firstName || ''} ${manager.lastName || ''}`.trim(),
+          employeeId: manager.employeeId,
+          email: manager.email,
+          phone: manager.phone,
+          department: deptName,
+          designation: desigName
+        };
+      }
+    }
+
     return {
       employeeId: employee.ID,
       employeeName: `${employee.firstName || ''} ${employee.lastName || ''}`.trim(),
@@ -231,7 +266,8 @@ module.exports = cds.service.impl(async function () {
       uploadedDocuments,
       verifiedDocuments,
       pendingDocuments,
-      allocatedAssets
+      allocatedAssets,
+      manager: managerInfo
     };
   });
 
@@ -450,6 +486,23 @@ module.exports = cds.service.impl(async function () {
       }
     ]);
 
+    const totalManagers = await count(tx, Employee, { role: 'Manager' });
+    const totalHR = await count(tx, Employee, { role: 'HR' });
+    const totalIT = await count(tx, Employee, { role: 'IT' });
+    const totalCandidates = await count(tx, Employee, { role: 'Candidate' });
+    const totalAssets = await count(tx, Asset);
+    const monthStart = startOfMonthDateOnly();
+    const monthEnd = endOfMonthDateOnly();
+    const employeesAddedThisMonth = await count(tx, Employee, [
+      { ref: ['dateOfJoining'] },
+      '>=',
+      { val: monthStart },
+      'and',
+      { ref: ['dateOfJoining'] },
+      '<=',
+      { val: monthEnd }
+    ]);
+
     return {
       totalEmployees,
       activeEmployees,
@@ -458,7 +511,13 @@ module.exports = cds.service.impl(async function () {
       assetsAvailable,
       assetsAllocated,
       pendingApprovals,
-      pendingDocuments
+      pendingDocuments,
+      totalManagers,
+      totalHR,
+      totalIT,
+      totalCandidates,
+      totalAssets,
+      employeesAddedThisMonth
     };
   });
 

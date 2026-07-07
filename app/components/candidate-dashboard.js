@@ -3,85 +3,248 @@
    ========================================================================== */
 
 // 1. Dashboard View
+// 1. Dashboard View
 async function renderCandidateDashboard(container) {
+  // Show skeleton loader
+  container.innerHTML = renderDashboardSkeleton();
+  
   try {
-    const data = await apiCall('/dashboard-service/CandidateDashboard()');
+    const [data, profile, notifications] = await Promise.all([
+      apiCall('/dashboard-service/CandidateDashboard()'),
+      apiCall('/employee-service/MyProfile()'),
+      apiCall('/notification-service/MyNotifications()')
+    ]);
     
+    // Fallback helpers for missing data
+    const getOrPlaceholder = (val, placeholder = 'Not Available') => {
+      return (val !== undefined && val !== null && String(val).trim() !== '') ? val : placeholder;
+    };
+    
+    const fullName = `${getOrPlaceholder(profile.firstName, '')} ${getOrPlaceholder(profile.lastName, '')}`.trim() || 'Not Available';
+    const email = getOrPlaceholder(profile.email);
+    const phone = getOrPlaceholder(profile.phone);
+    
+    let addressText = 'Not Available';
+    if (profile.address) {
+      const addr = profile.address;
+      const parts = [
+        addr.street,
+        addr.city,
+        addr.state,
+        addr.zipCode,
+        addr.country?.name || addr.country_code
+      ].filter(Boolean);
+      if (parts.length > 0) {
+        addressText = parts.join(', ');
+      }
+    }
+    
+    const employeeId = getOrPlaceholder(profile.employeeId, 'Not Assigned');
+    const departmentName = profile.department?.name ? profile.department.name : 'Not Assigned';
+    const designationName = profile.designation ? `${profile.designation.name} ${profile.designation.level ? `(${profile.designation.level})` : ''}`.trim() : 'Not Assigned';
+    const locationName = profile.location ? `${profile.location.name} - ${profile.location.city || ''}`.replace(/ - $/, '').trim() : 'Not Assigned';
+    
+    const managerText = profile.manager ? `${profile.manager.firstName} ${profile.manager.lastName} (${profile.manager.email || 'No email'})` : 'Not Assigned';
+    const hrText = profile.assignedHR ? `${profile.assignedHR.firstName} ${profile.assignedHR.lastName} (${profile.assignedHR.email || 'No email'})` : 'Not Assigned';
+    
+    const dateOfJoining = profile.dateOfJoining ? new Date(profile.dateOfJoining).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : 'Not Available';
+    const empStatus = getOrPlaceholder(profile.status);
+    const candidateRole = getOrPlaceholder(profile.role);
+    const onboardingStatus = getOrPlaceholder(data.onboardingStatus, 'Not Started');
+    const teamText = profile.department?.name ? `${profile.department.name} Team` : 'Not Assigned';
+    
+    const greeting = getGreeting();
+    
+    // Dashboard Layout: Vertically Stacking 1-column segments
     container.innerHTML = `
-      <div class="grid-2">
-        <!-- Profile Card -->
-        <div class="glass-panel stat-card">
-          <div class="stat-icon" style="background-color: rgba(99, 102, 241, 0.15)">
-            <i data-lucide="user"></i>
-          </div>
-          <div class="stat-info">
-            <span class="stat-num">${data.employeeName}</span>
-            <span class="stat-label">Onboarding Status: <strong style="color:var(--primary);">${data.onboardingStatus}</strong></span>
-          </div>
+      <!-- Greeting Banner -->
+      <div class="greeting-banner">
+        <div>
+          <h1>${greeting}, ${fullName}!</h1>
+          <p>Welcome to your onboarding cockpit. Track milestones, upload required documentation, and manage your asset allocations.</p>
         </div>
-
-        <!-- Progress Card -->
-        <div class="glass-panel progress-card">
-          <div class="progress-header">
-            <span>Onboarding Progress</span>
-            <span>${data.onboardingProgress}%</span>
-          </div>
-          <div class="progress-bar-container">
-            <div class="progress-bar" style="width: ${data.onboardingProgress}%"></div>
-          </div>
-        </div>
+        <div style="font-size: 2.5rem;">👋</div>
       </div>
 
-      <div class="grid-3">
+      <!-- Overview Stats -->
+      <div class="grid-3" style="margin-bottom: 24px;">
         <!-- Pending Tasks Card -->
-        <div class="glass-panel stat-card">
-          <div class="stat-icon" style="background-color: rgba(245, 158, 11, 0.15); color: var(--warning);">
-            <i data-lucide="check-square"></i>
+        <div class="glass-panel stat-card" style="padding: 20px; cursor: pointer;" onclick="state.currentPage='tasks'; loadView();">
+          <div class="stat-icon" style="background-color: rgba(245, 158, 11, 0.15); color: var(--warning); width: 40px; height: 40px; min-width: 40px;">
+            <i data-lucide="check-square" style="width: 18px; height: 18px;"></i>
           </div>
           <div class="stat-info">
-            <span class="stat-num">${data.pendingTasks}</span>
-            <span class="stat-label">Pending Tasks</span>
+            <span class="stat-num" style="font-size: 1.5rem;">${data.pendingTasks}</span>
+            <span class="stat-label" style="font-size: 0.75rem;">Pending Tasks</span>
           </div>
         </div>
 
         <!-- Documents Card -->
-        <div class="glass-panel stat-card">
-          <div class="stat-icon" style="background-color: rgba(16, 185, 129, 0.15); color: var(--success);">
-            <i data-lucide="file-text"></i>
+        <div class="glass-panel stat-card" style="padding: 20px; cursor: pointer;" onclick="state.currentPage='documents'; loadView();">
+          <div class="stat-icon" style="background-color: rgba(16, 185, 129, 0.15); color: var(--success); width: 40px; height: 40px; min-width: 40px;">
+            <i data-lucide="file-text" style="width: 18px; height: 18px;"></i>
           </div>
           <div class="stat-info">
-            <span class="stat-num">${data.verifiedDocuments} / ${data.uploadedDocuments}</span>
-            <span class="stat-label">Verified / Uploaded Documents</span>
+            <span class="stat-num" style="font-size: 1.5rem;">${data.verifiedDocuments} / ${data.uploadedDocuments}</span>
+            <span class="stat-label" style="font-size: 0.75rem;">Verified Documents</span>
           </div>
         </div>
 
         <!-- Assets Card -->
-        <div class="glass-panel stat-card">
-          <div class="stat-icon" style="background-color: rgba(6, 182, 212, 0.15); color: var(--info);">
-            <i data-lucide="laptop"></i>
+        <div class="glass-panel stat-card" style="padding: 20px; cursor: pointer;" onclick="state.currentPage='assets'; loadView();">
+          <div class="stat-icon" style="background-color: rgba(6, 182, 212, 0.15); color: var(--info); width: 40px; height: 40px; min-width: 40px;">
+            <i data-lucide="laptop" style="width: 18px; height: 18px;"></i>
           </div>
           <div class="stat-info">
-            <span class="stat-num">${data.allocatedAssets}</span>
-            <span class="stat-label">Allocated Hardware</span>
+            <span class="stat-num" style="font-size: 1.5rem;">${data.allocatedAssets}</span>
+            <span class="stat-label" style="font-size: 0.75rem;">Allocated Hardware</span>
           </div>
         </div>
       </div>
 
-      <!-- Quick Actions Panel -->
-      <div class="glass-panel">
-        <div class="panel-header">
-          <h2>Get Started</h2>
+      <!-- Onboarding Progress -->
+      <div class="glass-panel progress-card" style="margin-bottom: 24px;">
+        <div class="progress-header">
+          <span>Overall Onboarding Progress</span>
+          <strong>${data.onboardingProgress}%</strong>
         </div>
-        <p style="color:var(--text-muted); margin-bottom: 20px; font-size:0.875rem;">
-          Welcome to your onboarding portal! Please review the sections in the sidebar to complete your profile tasks, upload required documents, and confirm your asset provisions.
-        </p>
-        <div style="display:flex; gap:16px;">
-          <button class="btn-primary" onclick="state.currentPage='tasks'; loadView();">
-            <i data-lucide="check-square"></i> View My Tasks
-          </button>
-          <button class="btn-secondary" onclick="state.currentPage='documents'; loadView();">
-            <i data-lucide="file-text"></i> Upload Documents
-          </button>
+        <div class="progress-bar-container" style="height: 10px;">
+          <div class="progress-bar" style="width: ${data.onboardingProgress}%"></div>
+        </div>
+      </div>
+
+      <!-- Employee Profile Hub -->
+      <div class="glass-panel" style="display: flex; flex-direction: column; gap: 24px; padding: 30px; margin-bottom: 24px;">
+        <div class="panel-header" style="border-bottom: var(--glass-border); padding-bottom: 12px; margin-bottom: 0;">
+          <h2>
+            <i data-lucide="shield-check" style="display:inline-block; vertical-align:middle; margin-right:8px; stroke:var(--primary); width: 20px; height: 20px;"></i> 
+            Employee Profile Hub
+          </h2>
+          <span class="badge badge-success" style="background:var(--primary-glow); color:var(--primary); border:var(--glass-border);">Verified Context</span>
+        </div>
+
+        <!-- Section 1: Personal Information -->
+        <div style="border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 16px;">
+          <h3 style="font-size: 0.9rem; font-weight: 600; color: var(--primary); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+            <i data-lucide="user" style="width: 15px; height: 15px;"></i> Personal Information
+          </h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 20px; font-size: 0.85rem;">
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Full Name</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${fullName}</strong>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Official Email</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem; word-break: break-all;">${email}</strong>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Phone Number</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${phone}</strong>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Mailing Address</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem; font-weight: 500; line-height: 1.4;">${addressText}</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 2: Organization Details -->
+        <div style="border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 16px;">
+          <h3 style="font-size: 0.9rem; font-weight: 600; color: var(--primary); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+            <i data-lucide="building" style="width: 15px; height: 15px;"></i> Organization Details
+          </h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 20px; font-size: 0.85rem;">
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Employee ID</span>
+              <strong style="color: var(--text-main); font-family: monospace; font-size: 0.95rem;">${employeeId}</strong>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Department</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${departmentName}</strong>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Designation</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${designationName}</strong>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Office Location</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${locationName}</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 3: Reporting Structure -->
+        <div style="border-bottom: 1px solid rgba(255,255,255,0.06); padding-bottom: 16px;">
+          <h3 style="font-size: 0.9rem; font-weight: 600; color: var(--primary); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+            <i data-lucide="git-merge" style="width: 15px; height: 15px;"></i> Reporting Structure
+          </h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 20px; font-size: 0.85rem;">
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Reporting Manager</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${managerText}</strong>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Assigned HR Representative</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${hrText}</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 4: Employment Details -->
+        <div>
+          <h3 style="font-size: 0.9rem; font-weight: 600; color: var(--primary); margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
+            <i data-lucide="briefcase" style="width: 15px; height: 15px;"></i> Employment Details
+          </h3>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 20px; font-size: 0.85rem;">
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Date of Joining</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${dateOfJoining}</strong>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Candidate Role</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${candidateRole}</strong>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Employment Status</span>
+              <span class="badge badge-success" style="margin-top: 2px;">${empStatus}</span>
+            </div>
+            <div>
+              <span style="display: block; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">Team Assignment</span>
+              <strong style="color: var(--text-main); font-size: 0.9rem;">${teamText}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Actions Grid Section -->
+      <div class="glass-panel" style="margin-bottom: 24px;">
+        <div class="panel-header" style="margin-bottom: 16px;">
+          <h2><i data-lucide="zap" style="display:inline; margin-right:8px; width: 18px; height: 18px; color: var(--primary);"></i> Quick Cockpit Actions</h2>
+        </div>
+        <div class="quick-actions-grid">
+          <div class="quick-action-btn" onclick="state.currentPage='tasks'; loadView();">
+            <i data-lucide="check-square"></i>
+            <span>View Tasks</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='documents'; loadView();">
+            <i data-lucide="file-text"></i>
+            <span>Upload Docs</span>
+          </div>
+          <div class="quick-action-btn" onclick="state.currentPage='assets'; loadView();">
+            <i data-lucide="laptop"></i>
+            <span>My Assets</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Widgets Row (Timeline, Notifications, Announcements) -->
+      <div class="grid-2">
+        <div style="display:flex; flex-direction:column; gap:24px;">
+          ${renderActivityTimeline(notifications)}
+          ${renderNotificationsPanel(notifications)}
+        </div>
+        <div style="display:flex; flex-direction:column; gap:24px;">
+          ${renderAnnouncementSection('candidate')}
         </div>
       </div>
     `;
@@ -254,7 +417,7 @@ async function renderCandidateDocuments(container) {
     // --- Uploaded Documents Table ---
     let docsTableRows = '';
     if (uploadedDocs.length === 0) {
-      docsTableRows = `<tr><td colspan="5" class="notif-empty">No documents uploaded yet.</td></tr>`;
+      docsTableRows = `<tr><td colspan="7" class="notif-empty">No documents uploaded yet.</td></tr>`;
     } else {
       uploadedDocs.forEach(doc => {
         let statusBadge = 'low';
@@ -262,12 +425,18 @@ async function renderCandidateDocuments(container) {
         if (doc.status === 'Rejected' || doc.status === 'ApprovalRejected') statusBadge = 'high';
         if (doc.status === 'UnderReview' || doc.status === 'ForwardedForApproval') statusBadge = 'medium';
 
+        const versionStr = doc.version ? `V${doc.version} ${doc.isLatest ? '(Latest)' : '(Archived)'}` : 'V1';
+        const remarksStr = doc.verificationComments || '—';
+        const uploadDateStr = new Date(doc.uploadDate || doc.createdAt).toLocaleString();
+
         docsTableRows += `
-          <tr>
+          <tr style="${!doc.isLatest ? 'opacity: 0.65; background: var(--bg-hover);' : ''}">
             <td><strong>${doc.fileName}</strong></td>
             <td><span class="badge badge-low">${doc.documentType_code || 'Other'}</span></td>
             <td><span class="badge badge-${statusBadge}">${doc.status || 'Uploaded'}</span></td>
-            <td>${new Date(doc.uploadDate || doc.createdAt).toLocaleDateString()}</td>
+            <td><span style="font-size: 0.8rem; font-weight: 600;">${versionStr}</span></td>
+            <td style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${remarksStr}">${remarksStr}</td>
+            <td>${uploadDateStr}</td>
             <td>
               <button class="btn-secondary" style="padding: 4px 10px; font-size: 0.75rem;" onclick="triggerDownloadDoc('${doc.ID}', '${doc.fileName}')">
                 <i data-lucide="download" style="width:12px; height:12px;"></i> Download
@@ -304,6 +473,8 @@ async function renderCandidateDocuments(container) {
                 <th>File Name</th>
                 <th>Type</th>
                 <th>Status</th>
+                <th>Version</th>
+                <th>HR Remarks</th>
                 <th>Uploaded At</th>
                 <th>Action</th>
               </tr>
@@ -387,19 +558,22 @@ async function renderCandidateDocuments(container) {
       hideUploadModal();
 
       try {
-        const base64String = await toBase64(activeFile);
-        const cleanedBase64 = base64String.split(',')[1] || base64String;
+        const formData = new FormData();
+        formData.append('requestId', requestId);
+        formData.append('file', activeFile);
 
-        await apiCall('/document-service/fulfillDocumentRequest', {
+        const response = await fetch('/api/upload', {
           method: 'POST',
-          body: {
-            requestId,
-            fileName: activeFile.name,
-            fileType: activeFile.name.split('.').pop() || 'bin',
-            mimeType: activeFile.type || 'application/octet-stream',
-            content: cleanedBase64
-          }
+          headers: {
+            'Authorization': `Basic ${state.authToken}`
+          },
+          body: formData
         });
+
+        if (!response.ok) {
+          const errData = await response.json();
+          throw new Error(errData.error || 'Upload failed');
+        }
 
         showToast('Document uploaded successfully! HR has been notified.', 'success');
         activeFile = null;
@@ -447,23 +621,25 @@ const toBase64 = file => new Promise((resolve, reject) => {
 // Download doc helper
 async function triggerDownloadDoc(documentId, fileName) {
   try {
-    const data = await apiCall(`/document-service/downloadDocument(documentId=${documentId})`);
+    const response = await fetch(`/api/download/${documentId}`, {
+      headers: {
+        'Authorization': `Basic ${state.authToken}`
+      }
+    });
     
-    // Convert base64 back to binary blob and download
-    const byteCharacters = atob(data.content);
-    const byteNumbers = new Array(byteCharacters.length);
-    for (let i = 0; i < byteCharacters.length; i++) {
-      byteNumbers[i] = byteCharacters.charCodeAt(i);
+    if (!response.ok) {
+      const err = await response.json();
+      throw new Error(err.error || 'Failed to download document');
     }
-    const byteArray = new Uint8Array(byteNumbers);
-    const blob = new Blob([byteArray], { type: data.mimeType || 'application/octet-stream' });
     
+    const blob = await response.blob();
     const link = document.createElement('a');
     link.href = window.URL.createObjectURL(blob);
     link.download = fileName;
     link.click();
     showToast(`Downloaded ${fileName}`, 'success');
   } catch (err) {
+    showToast(err.message || 'Download failed.', 'error');
     console.error(err);
   }
 }
