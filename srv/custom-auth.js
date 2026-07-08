@@ -24,11 +24,11 @@ module.exports = function custom_auth(options) {
             );
             
             if (dbUser) {
-              const roleVal = dbUser.role; // e.g. HR, Manager, IT, Candidate
+              const roleVal = dbUser.role;
               if (roleVal === 'HR') roles = ['HRRole'];
               else if (roleVal === 'Manager') roles = ['ManagerRole'];
               else if (roleVal === 'IT') roles = ['ITRole'];
-              else if (roleVal === 'Candidate') roles = ['CandidateRole'];
+              else if (roleVal === 'Candidate' || roleVal === 'Employee') roles = ['CandidateRole'];
               
               if (roles.length > 0) {
                 req.user = new cds.User({

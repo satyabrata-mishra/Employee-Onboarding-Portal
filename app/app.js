@@ -286,7 +286,8 @@ async function handleLoginSubmit(event) {
       
       // Store session
       state.authToken = btoa(basicUser + ':');
-      state.activeRole = emp.role.toLowerCase();
+      const resolvedRole = emp.role.toLowerCase();
+      state.activeRole = resolvedRole === 'employee' ? 'candidate' : resolvedRole;
       state.userProfile = { name: emp.firstName + ' ' + emp.lastName, ...emp };
       state.candidateId = emp.ID;
       state.isFirstLogin = !!emp.isFirstLogin;
