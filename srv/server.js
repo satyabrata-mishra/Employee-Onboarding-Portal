@@ -2,6 +2,7 @@ const cds = require('@sap/cds');
 const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
+const express = require('express')
 
 // Configure multer to use memory storage
 const upload = multer({
@@ -13,6 +14,7 @@ const customAuth = require('./custom-auth');
 const { StorageManager } = require('./common/storage-provider');
 
 cds.on('bootstrap', app => {
+  app.use(express.static(path.join(__dirname, '..', 'app')))
   // Mount custom authentication middleware on the upload/download REST endpoints
   // so that req.user is populated using our Basic Auth database resolution logic.
   app.use('/api', customAuth());
